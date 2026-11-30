@@ -15,6 +15,23 @@ import {
 } from 'lucide-react';
 import { usePOS } from '../../context/POSContext';
 
+const BILL_DENOMINATIONS = [
+  { key: 'b1000', value: 1000, label: '$1,000' },
+  { key: 'b500', value: 500, label: '$500' },
+  { key: 'b200', value: 200, label: '$200' },
+  { key: 'b100', value: 100, label: '$100' },
+  { key: 'b50', value: 50, label: '$50' },
+  { key: 'b20', value: 20, label: '$20' }
+];
+
+const COIN_DENOMINATIONS = [
+  { key: 'm20', value: 20, label: '$20' },
+  { key: 'm10', value: 10, label: '$10' },
+  { key: 'm5', value: 5, label: '$5' },
+  { key: 'm2', value: 2, label: '$2' },
+  { key: 'm1', value: 1, label: '$1' }
+];
+
 export const CashShiftView: React.FC = () => {
   const { cashShift, sales, addCashMovement, closeShift, startNewShift } = usePOS();
 
@@ -22,10 +39,14 @@ export const CashShiftView: React.FC = () => {
   const [movementType, setMovementType] = useState<'entrada' | 'salida'>('salida');
   const [movementAmount, setMovementAmount] = useState<string>('');
   const [movementReason, setMovementReason] = useState<string>('');
+  const [movementError, setMovementError] = useState<string>('');
   const [isMovementModalOpen, setIsMovementModalOpen] = useState<boolean>(false);
 
-  // Arqueo / Cash counter state
+  // Arqueo / Cash counter state (Billetes, Monedas & Tarjeta)
+  const [arqueoInputMode, setArqueoInputMode] = useState<'piezas' | 'monto'>('piezas');
+  const [denomCounts, setDenomCounts] = useState<Record<string, string>>({});
   const [countedCashInput, setCountedCashInput] = useState<string>('');
+  const [countedCardInput, setCountedCardInput] = useState<string>('');
   const [isClosingShift, setIsClosingShift] = useState<boolean>(false);
 
   // New shift prompt
@@ -66,14 +87,87 @@ export const CashShiftView: React.FC = () => {
   const countedCash = parseFloat(countedCashInput) || 0;
   const cashDifference = countedCash - expectedCashInDrawer;
 
+  const countedCard = parseFloat(countedCardInput) || 0;
+  const cardDifference = countedCard - cardSalesTotal;
+
+  const computeDenomTotal = (
+    items: { key: string; value: number }[],
+    counts: Record<string, string>,
+    mode: 'piezas' | 'monto'
+  ) =>
+    items.reduce((sum, item) => {
+      const val = parseFloat(counts[item.key] || '') || 0;
+      if (val <= 0) return sum;
+      return sum + (mode === 'piezas' ? val * item.value : val);
+    }, 0);
+
+  const billsTotal = computeDenomTotal(BILL_DENOMINATIONS, denomCounts, arqueoInputMode);
+  const coinsTotal = computeDenomTotal(COIN_DENOMINATIONS, denomCounts, arqueoInputMode);
+
+  const handleDenomChange = (key: string, rawValue: string) => {
+    const nextCounts = { ...denomCounts, [key]: rawValue };
+    setDenomCounts(nextCounts);
+    const total =
+      computeDenomTotal(BILL_DENOMINATIONS, nextCounts, arqueoInputMode) +
+      computeDenomTotal(COIN_DENOMINATIONS, nextCounts, arqueoInputMode);
+    const hasAnyValue = Object.values(nextCounts).some((v) => v.trim() !== '' && parseFloat(v) > 0);
+    setCountedCashInput(hasAnyValue ? total.toFixed(2) : '');
+  };
+
+  const handleSwitchArqueoMode = (nextMode: 'piezas' | 'monto') => {
+    if (nextMode === arqueoInputMode) return;
+    const converted: Record<string, string> = {};
+    [...BILL_DENOMINATIONS, ...COIN_DENOMINATIONS].forEach((d) => {
+      const current = parseFloat(denomCounts[d.key] || '') || 0;
+      if (current > 0) {
+        if (nextMode === 'monto') {
+          // piezas -> monto
+          converted[d.key] = Number((current * d.value).toFixed(2)).toString();
+        } else {
+          // monto -> piezas
+          converted[d.key] = Number((current / d.value).toFixed(2)).toString();
+        }
+      }
+    });
+    setDenomCounts(converted);
+    setArqueoInputMode(nextMode);
+  };
+
+  const handleClearDenoms = () => {
+    setDenomCounts({});
+    setCountedCashInput('');
+  };
+
   const handleAddMovement = (e: React.FormEvent) => {
     e.preventDefault();
+    setMovementError('');
     const amt = parseFloat(movementAmount) || 0;
     if (amt <= 0 || !movementReason.trim()) return;
 
-    addCashMovement(movementType, amt, movementReason.trim());
+    const availableCash = Number(Math.max(0, expectedCashInDrawer).toFixed(2));
+    if (movementType === 'salida' && Number(amt.toFixed(2)) > availableCash) {
+      setMovementError(
+        `No puedes retirar más dinero del que hay en caja ($${availableCash.toLocaleString('es-MX', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2
+        })} disponibles).`
+      );
+      return;
+    }
+
+    const ok = addCashMovement(movementType, amt, movementReason.trim());
+    if (!ok) {
+      setMovementError(
+        `No puedes retirar más dinero del que hay en caja ($${availableCash.toLocaleString('es-MX', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2
+        })} disponibles).`
+      );
+      return;
+    }
     setMovementAmount('');
     setMovementReason('');
+    setMovementError('');
     setIsMovementModalOpen(false);
   };
 
@@ -218,35 +312,170 @@ export const CashShiftView: React.FC = () => {
             </span>
           </div>
 
-          {/* Arqueo de Dinero Físico */}
-          <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
-            <div className="flex items-center justify-between">
+          {/* Arqueo de Dinero Físico (Billetes y Monedas) */}
+          <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3.5">
+            <div className="flex items-center justify-between flex-wrap gap-2">
               <span className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
                 <Calculator className="w-4 h-4 text-slate-500" />
-                <span>Arqueo / Dinero Físico Contado:</span>
+                <span>Arqueo de Efectivo (Billetes y Monedas)</span>
               </span>
+              <div className="flex items-center gap-2">
+                {Object.values(denomCounts).some((v) => v.trim() !== '') && (
+                  <button
+                    type="button"
+                    onClick={handleClearDenoms}
+                    className="text-[11px] text-rose-600 font-bold hover:underline cursor-pointer"
+                  >
+                    Limpiar conteo
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDenomCounts({});
+                    setCountedCashInput(expectedCashInDrawer.toFixed(2));
+                  }}
+                  className="text-[11px] text-emerald-700 font-bold hover:underline cursor-pointer"
+                >
+                  Copiar esperado
+                </button>
+              </div>
+            </div>
+
+            {/* Selector de modo: por Piezas o por Monto en Pesos */}
+            <div className="grid grid-cols-2 gap-1.5 bg-slate-200/70 p-1 rounded-xl text-[11px] font-bold">
               <button
                 type="button"
-                onClick={() => setCountedCashInput(expectedCashInDrawer.toFixed(2))}
-                className="text-[11px] text-emerald-700 font-bold hover:underline"
+                onClick={() => handleSwitchArqueoMode('piezas')}
+                className={`py-1.5 px-2 rounded-lg transition-all cursor-pointer ${
+                  arqueoInputMode === 'piezas'
+                    ? 'bg-white text-emerald-800 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
               >
-                Copiar esperado (cuadre exacto)
+                Por Piezas (ej. 4 de $500)
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSwitchArqueoMode('monto')}
+                className={`py-1.5 px-2 rounded-lg transition-all cursor-pointer ${
+                  arqueoInputMode === 'monto'
+                    ? 'bg-white text-emerald-800 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Por Monto $ (ej. $2,000 en $500)
               </button>
             </div>
 
-            <div className="relative">
-              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 font-bold text-xl text-slate-400">
-                $
-              </span>
-              <input
-                type="number"
-                step="0.5"
-                min="0"
-                value={countedCashInput}
-                onChange={(e) => setCountedCashInput(e.target.value)}
-                placeholder="Ingresa la suma de billetes y monedas que contaste..."
-                className="w-full text-2xl font-black font-mono py-2 pl-9 pr-3 bg-white border border-slate-300 rounded-xl focus:border-emerald-500 focus:outline-hidden"
-              />
+            {/* Billetes y Monedas en 2 columnas */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Billetes */}
+              <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-2">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
+                  <span className="text-[11px] font-extrabold uppercase text-slate-700">
+                    💵 Billetes
+                  </span>
+                  <span className="text-xs font-mono font-black text-emerald-700">
+                    ${billsTotal.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                </div>
+                <div className="space-y-1.5">
+                  {BILL_DENOMINATIONS.map((den) => {
+                    const raw = denomCounts[den.key] || '';
+                    const num = parseFloat(raw) || 0;
+                    const eqText =
+                      num > 0
+                        ? arqueoInputMode === 'piezas'
+                          ? `$${(num * den.value).toLocaleString('es-MX', { maximumFractionDigits: 2 })}`
+                          : `${Number((num / den.value).toFixed(1))} pzas`
+                        : '$0';
+                    return (
+                      <div key={den.key} className="flex items-center gap-2 text-xs">
+                        <span className="w-14 font-mono font-extrabold text-slate-700 shrink-0">
+                          {den.label}
+                        </span>
+                        <input
+                          type="number"
+                          min="0"
+                          step={arqueoInputMode === 'piezas' ? '1' : '10'}
+                          value={raw}
+                          onChange={(e) => handleDenomChange(den.key, e.target.value)}
+                          placeholder={arqueoInputMode === 'piezas' ? '0 pzas' : '$0'}
+                          className="w-full min-w-0 px-2 py-1 bg-slate-50 border border-slate-300 rounded-lg font-mono font-bold text-slate-900 text-right focus:border-emerald-500 focus:bg-white focus:outline-hidden"
+                        />
+                        <span className="w-16 text-right font-mono text-[11px] text-slate-500 shrink-0 truncate">
+                          {eqText}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Monedas */}
+              <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-2">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
+                  <span className="text-[11px] font-extrabold uppercase text-slate-700">
+                    🪙 Monedas
+                  </span>
+                  <span className="text-xs font-mono font-black text-amber-700">
+                    ${coinsTotal.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                </div>
+                <div className="space-y-1.5">
+                  {COIN_DENOMINATIONS.map((den) => {
+                    const raw = denomCounts[den.key] || '';
+                    const num = parseFloat(raw) || 0;
+                    const eqText =
+                      num > 0
+                        ? arqueoInputMode === 'piezas'
+                          ? `$${(num * den.value).toLocaleString('es-MX', { maximumFractionDigits: 2 })}`
+                          : `${Number((num / den.value).toFixed(1))} pzas`
+                        : '$0';
+                    return (
+                      <div key={den.key} className="flex items-center gap-2 text-xs">
+                        <span className="w-14 font-mono font-extrabold text-slate-700 shrink-0">
+                          {den.label}
+                        </span>
+                        <input
+                          type="number"
+                          min="0"
+                          step={arqueoInputMode === 'piezas' ? '1' : '1'}
+                          value={raw}
+                          onChange={(e) => handleDenomChange(den.key, e.target.value)}
+                          placeholder={arqueoInputMode === 'piezas' ? '0 pzas' : '$0'}
+                          className="w-full min-w-0 px-2 py-1 bg-slate-50 border border-slate-300 rounded-lg font-mono font-bold text-slate-900 text-right focus:border-emerald-500 focus:bg-white focus:outline-hidden"
+                        />
+                        <span className="w-16 text-right font-mono text-[11px] text-slate-500 shrink-0 truncate">
+                          {eqText}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* Total Físico Contado (Calculado o Manual) */}
+            <div>
+              <label className="block text-[11px] font-bold text-slate-500 mb-1">
+                Total Efectivo Contado (Billetes + Monedas):
+              </label>
+              <div className="relative">
+                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 font-bold text-xl text-slate-400">
+                  $
+                </span>
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  value={countedCashInput}
+                  onChange={(e) => setCountedCashInput(e.target.value)}
+                  placeholder="0.00"
+                  className="w-full text-2xl font-black font-mono py-2 pl-9 pr-3 bg-white border border-slate-300 rounded-xl focus:border-emerald-500 focus:outline-hidden"
+                />
+              </div>
             </div>
 
             {countedCashInput && (
@@ -261,10 +490,10 @@ export const CashShiftView: React.FC = () => {
               >
                 <span>
                   {Math.abs(cashDifference) < 0.01
-                    ? '¡Caja cuadrada a la perfección!'
+                    ? '¡Efectivo cuadrado a la perfección!'
                     : cashDifference > 0
-                    ? 'Sobrante en caja:'
-                    : 'Faltante en caja:'}
+                    ? 'Sobrante en efectivo:'
+                    : 'Faltante en efectivo:'}
                 </span>
                 <span className="text-lg">
                   {cashDifference > 0 ? '+' : ''}${cashDifference.toFixed(2)}
@@ -273,21 +502,73 @@ export const CashShiftView: React.FC = () => {
             )}
           </div>
 
-          {/* Other Payment Methods Summary */}
-          <div className="pt-2">
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-2">
-              Otros Métodos de Cobro (No Efectivo)
+          {/* Tarjeta (Solo el ingreso que hubo) y Fiado */}
+          <div className="pt-1 space-y-2.5">
+            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block">
+              Tarjeta y Fiado
             </span>
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <div className="p-2.5 bg-blue-50/70 border border-blue-200 rounded-xl">
-                <span className="text-blue-800 block font-semibold">Tarjeta</span>
-                <span className="text-base font-black font-mono text-blue-900">
-                  ${cardSalesTotal.toFixed(2)}
-                </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+              <div className="p-3 bg-blue-50/70 border border-blue-200 rounded-xl space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-blue-900 font-bold">Tarjeta (Esperado en sistema)</span>
+                  <span className="text-sm font-black font-mono text-blue-900">
+                    ${cardSalesTotal.toFixed(2)}
+                  </span>
+                </div>
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[11px] font-semibold text-blue-800">
+                      Ingreso real en tarjeta ($):
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setCountedCardInput(cardSalesTotal.toFixed(2))}
+                      className="text-[10px] font-bold text-blue-700 hover:underline cursor-pointer"
+                    >
+                      Copiar esperado
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <span className="absolute left-2.5 top-1/2 -translate-y-1/2 font-bold text-blue-400">
+                      $
+                    </span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.5"
+                      value={countedCardInput}
+                      onChange={(e) => setCountedCardInput(e.target.value)}
+                      placeholder={cardSalesTotal.toFixed(2)}
+                      className="w-full pl-6 pr-2.5 py-1.5 bg-white border border-blue-200 rounded-lg font-mono font-bold text-sm text-blue-950 focus:border-blue-500 focus:outline-hidden"
+                    />
+                  </div>
+                  {countedCardInput && (
+                    <div className="mt-1 text-[11px] font-mono font-bold flex justify-between">
+                      <span className="text-blue-800">Diferencia tarjeta:</span>
+                      <span
+                        className={
+                          Math.abs(cardDifference) < 0.01
+                            ? 'text-emerald-700'
+                            : cardDifference > 0
+                            ? 'text-blue-700'
+                            : 'text-rose-600'
+                        }
+                      >
+                        {cardDifference > 0 ? '+' : ''}${cardDifference.toFixed(2)}
+                      </span>
+                    </div>
+                  )}
+                </div>
               </div>
-              <div className="p-2.5 bg-amber-50/70 border border-amber-200 rounded-xl">
-                <span className="text-amber-800 block font-semibold">Fiado a Clientes</span>
-                <span className="text-base font-black font-mono text-amber-900">
+
+              <div className="p-3 bg-amber-50/70 border border-amber-200 rounded-xl flex flex-col justify-between">
+                <div>
+                  <span className="text-amber-800 block font-bold">Fiado a Clientes (Turno)</span>
+                  <span className="text-[11px] text-amber-700 block mt-0.5">
+                    Registrado en cuentas por cobrar
+                  </span>
+                </div>
+                <span className="text-xl font-black font-mono text-amber-900 mt-2">
                   ${fiadoSalesTotal.toFixed(2)}
                 </span>
               </div>
@@ -394,16 +675,38 @@ export const CashShiftView: React.FC = () => {
             </div>
 
             <form onSubmit={handleAddMovement} className="space-y-3">
+              {movementType === 'salida' && (
+                <div className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs">
+                  <span className="text-slate-600 font-semibold">Disponible en caja:</span>
+                  <span className="font-mono font-extrabold text-slate-900">
+                    ${Math.max(0, expectedCashInDrawer).toLocaleString('es-MX', {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2
+                    })}
+                  </span>
+                </div>
+              )}
+
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">Monto ($ MXN):</label>
                 <input
                   type="number"
                   step="0.5"
                   min="0.5"
+                  max="25000"
                   required
                   autoFocus
                   value={movementAmount}
-                  onChange={(e) => setMovementAmount(e.target.value)}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    if (raw === '') {
+                      setMovementAmount('');
+                    } else {
+                      const num = parseFloat(raw);
+                      setMovementAmount(isNaN(num) ? '' : String(Math.min(25000, Math.max(0, num))));
+                    }
+                    if (movementError) setMovementError('');
+                  }}
                   className="w-full text-2xl font-black font-mono py-2 px-3 bg-slate-50 border border-slate-300 rounded-xl"
                   placeholder="0.00"
                 />
@@ -417,27 +720,61 @@ export const CashShiftView: React.FC = () => {
                   type="text"
                   required
                   value={movementReason}
-                  onChange={(e) => setMovementReason(e.target.value)}
+                  onChange={(e) => {
+                    setMovementReason(e.target.value);
+                    if (movementError) setMovementError('');
+                  }}
                   className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs"
                   placeholder="ej. Pago a repartidor de Pan Bimbo, compra de bolsas..."
                 />
               </div>
 
-              <div className="flex gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsMovementModalOpen(false)}
-                  className="flex-1 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold hover:bg-emerald-700"
-                >
-                  Registrar
-                </button>
-              </div>
+              {(() => {
+                const availableCash = Number(Math.max(0, expectedCashInDrawer).toFixed(2));
+                const typedAmt = parseFloat(movementAmount) || 0;
+                const exceedsCash =
+                  movementType === 'salida' && Number(typedAmt.toFixed(2)) > availableCash;
+                const liveErr = exceedsCash
+                  ? `No puedes retirar más dinero del que hay en caja ($${availableCash.toLocaleString(
+                      'es-MX',
+                      { minimumFractionDigits: 2, maximumFractionDigits: 2 }
+                    )} disponibles).`
+                  : movementError;
+
+                return (
+                  <>
+                    {liveErr && (
+                      <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                        {liveErr}
+                      </div>
+                    )}
+
+                    <div className="flex gap-2 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMovementError('');
+                          setIsMovementModalOpen(false);
+                        }}
+                        className="flex-1 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={exceedsCash}
+                        className={`flex-1 py-2 rounded-xl text-xs font-bold ${
+                          exceedsCash
+                            ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                            : 'bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer'
+                        }`}
+                      >
+                        Registrar
+                      </button>
+                    </div>
+                  </>
+                );
+              })()}
             </form>
           </div>
         </div>
@@ -515,10 +852,16 @@ export const CashShiftView: React.FC = () => {
                   type="number"
                   step="10"
                   min="0"
+                  max="25000"
                   required
                   autoFocus
                   value={newShiftInitialCash}
-                  onChange={(e) => setNewShiftInitialCash(e.target.value)}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    if (raw === '') { setNewShiftInitialCash(''); return; }
+                    const num = parseFloat(raw);
+                    setNewShiftInitialCash(isNaN(num) ? '' : String(Math.min(25000, Math.max(0, num))));
+                  }}
                   className="w-full text-2xl font-black font-mono py-2.5 pl-8 pr-3 bg-slate-50 border border-slate-300 rounded-xl"
                 />
               </div>

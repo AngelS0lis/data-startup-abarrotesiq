@@ -53,6 +53,32 @@ export const POSView: React.FC = () => {
   const [isCheckoutOpen, setIsCheckoutOpen] = useState<boolean>(false);
   const [lastCompletedSale, setLastCompletedSale] = useState<Sale | null>(null);
   const [isRestockModalOpen, setIsRestockModalOpen] = useState<boolean>(false);
+  const [stockLimitWarning, setStockLimitWarning] = useState<string>('');
+  const stockWarningTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showStockLimitNotice = (msg: string) => {
+    setStockLimitWarning(msg);
+    if (stockWarningTimerRef.current) {
+      clearTimeout(stockWarningTimerRef.current);
+    }
+    stockWarningTimerRef.current = setTimeout(() => {
+      setStockLimitWarning('');
+    }, 3200);
+  };
+
+  const getProductQtyInCart = (productId: string): number => {
+    return Number(
+      cart
+        .filter((ci) => ci.product.id === productId)
+        .reduce((sum, ci) => sum + ci.quantity, 0)
+        .toFixed(3)
+    );
+  };
+
+  const getRemainingStock = (product: Product): number => {
+    const live = products.find((p) => p.id === product.id) || product;
+    return Number(Math.max(0, live.stock - getProductQtyInCart(product.id)).toFixed(3));
+  };
 
   // Count products falling below configured threshold
   const lowStockCount = useMemo(() => {
@@ -96,9 +122,10 @@ export const POSView: React.FC = () => {
       // F4 -> Open Bulk Scale selector for first bulk product or trigger search
       else if (e.key === 'F4') {
         e.preventDefault();
-        const firstBulk = products.find((p) => p.isBulk);
+        const firstBulk =
+          products.find((p) => p.isBulk && p.stock > 0) || products.find((p) => p.isBulk);
         if (firstBulk) {
-          setBulkProduct(firstBulk);
+          trySelectOrAddProduct(firstBulk);
         }
       }
     };
@@ -154,6 +181,31 @@ export const POSView: React.FC = () => {
         .slice(0, 8)
     : [];
 
+  const trySelectOrAddProduct = (product: Product) => {
+    const live = products.find((p) => p.id === product.id) || product;
+    const remaining = getRemainingStock(live);
+
+    if (remaining <= 0 || (!live.isBulk && remaining < 1)) {
+      if (settings.soundEnabled) {
+        try {
+          soundEffects.error();
+        } catch {}
+      }
+      showStockLimitNotice(
+        live.stock <= 0
+          ? `"${live.name}" no tiene existencias en inventario (0 ${live.unit}).`
+          : `Límite de inventario alcanzado para "${live.name}" (${live.stock} ${live.unit} disponibles).`
+      );
+      return;
+    }
+
+    if (live.isBulk) {
+      setBulkProduct(live);
+    } else {
+      addToCart(live, 1);
+    }
+  };
+
   const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault();
@@ -165,11 +217,7 @@ export const POSView: React.FC = () => {
       );
 
       if (exactBarcode) {
-        if (exactBarcode.isBulk) {
-          setBulkProduct(exactBarcode);
-        } else {
-          addToCart(exactBarcode, 1);
-        }
+        trySelectOrAddProduct(exactBarcode);
         setSearchQuery('');
         return;
       }
@@ -177,11 +225,7 @@ export const POSView: React.FC = () => {
       // Check highlighted from results or first match
       if (searchResults.length > 0) {
         const itemToAdd = searchResults[highlightedIndex] || searchResults[0];
-        if (itemToAdd.isBulk) {
-          setBulkProduct(itemToAdd);
-        } else {
-          addToCart(itemToAdd, 1);
-        }
+        trySelectOrAddProduct(itemToAdd);
         setSearchQuery('');
       } else {
         if (settings.soundEnabled) soundEffects.error();
@@ -198,11 +242,7 @@ export const POSView: React.FC = () => {
   };
 
   const handleProductCardClick = (product: Product) => {
-    if (product.isBulk) {
-      setBulkProduct(product);
-    } else {
-      addToCart(product, 1);
-    }
+    trySelectOrAddProduct(product);
   };
 
   return (
@@ -303,8 +343,10 @@ export const POSView: React.FC = () => {
             type="button"
             id="pos-btn-bulk-scale"
             onClick={() => {
-              const bulk = products.find((p) => p.isBulk);
-              if (bulk) setBulkProduct(bulk);
+              const bulk =
+                products.find((p) => p.isBulk && getRemainingStock(p) > 0) ||
+                products.find((p) => p.isBulk);
+              if (bulk) trySelectOrAddProduct(bulk);
             }}
             className="px-3 sm:px-4 py-2.5 sm:py-3 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border-2 border-emerald-300 dark:border-emerald-800/80 rounded-xl text-emerald-800 dark:text-emerald-300 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-all shadow-xs shrink-0 cursor-pointer whitespace-nowrap"
             title="Venta a granel / báscula (F4)"
@@ -565,6 +607,14 @@ export const POSView: React.FC = () => {
             )}
           </div>
 
+          {/* Stock Limit Warning Notice */}
+          {stockLimitWarning && (
+            <div className="mx-2.5 mt-2.5 px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-200 text-xs font-bold flex items-center gap-2 shrink-0">
+              <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+              <span>{stockLimitWarning}</span>
+            </div>
+          )}
+
           {/* Cart Items List */}
           <div className="flex-1 overflow-y-auto custom-scrollbar p-2.5 sm:p-3 space-y-2 divide-y divide-slate-100 dark:divide-slate-800">
             {cart.length === 0 ? (
@@ -580,7 +630,11 @@ export const POSView: React.FC = () => {
                 </div>
               </div>
             ) : (
-              cart.map((item) => (
+              cart.map((item) => {
+                const liveProd = products.find((p) => p.id === item.product.id) || item.product;
+                const remainingForProd = getRemainingStock(liveProd);
+                const isAtMaxStock = remainingForProd <= 0 || (!item.isBulk && remainingForProd < 1);
+                return (
                 <div key={item.id} className="pt-2 first:pt-0 flex items-center justify-between gap-1.5 sm:gap-2">
                   {/* Info */}
                   <div className="min-w-0 flex-1">
@@ -600,7 +654,7 @@ export const POSView: React.FC = () => {
                       )}
                     </div>
                     <div className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 font-mono">
-                      ${item.unitPrice.toFixed(2)} c/{item.product.unit}
+                      ${item.unitPrice.toFixed(2)} c/{item.product.unit} · Disp: {liveProd.stock}
                     </div>
                   </div>
 
@@ -611,7 +665,7 @@ export const POSView: React.FC = () => {
                       onClick={() =>
                         updateCartItemQuantity(
                           item.id,
-                          item.isBulk ? Math.max(0.1, item.quantity - 0.25) : item.quantity - 1
+                          item.isBulk ? Number((item.quantity - 0.25).toFixed(3)) : item.quantity - 1
                         )
                       }
                       className="w-5 h-5 sm:w-6 sm:h-6 rounded bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600 flex items-center justify-center font-bold text-xs shadow-xs cursor-pointer"
@@ -623,13 +677,27 @@ export const POSView: React.FC = () => {
                     </span>
                     <button
                       type="button"
-                      onClick={() =>
-                        updateCartItemQuantity(
-                          item.id,
-                          item.isBulk ? item.quantity + 0.25 : item.quantity + 1
-                        )
+                      disabled={isAtMaxStock}
+                      title={
+                        isAtMaxStock
+                          ? `Máximo disponible en inventario (${liveProd.stock} ${liveProd.unit})`
+                          : 'Aumentar cantidad'
                       }
-                      className="w-5 h-5 sm:w-6 sm:h-6 rounded bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600 flex items-center justify-center font-bold text-xs shadow-xs cursor-pointer"
+                      onClick={() => {
+                        if (isAtMaxStock) {
+                          showStockLimitNotice(
+                            `Límite de inventario alcanzado para "${liveProd.name}" (${liveProd.stock} ${liveProd.unit} disponibles).`
+                          );
+                          return;
+                        }
+                        const step = item.isBulk ? Math.min(0.25, remainingForProd) : 1;
+                        updateCartItemQuantity(item.id, Number((item.quantity + step).toFixed(3)));
+                      }}
+                      className={`w-5 h-5 sm:w-6 sm:h-6 rounded flex items-center justify-center font-bold text-xs shadow-xs ${
+                        isAtMaxStock
+                          ? 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-600 cursor-not-allowed opacity-60'
+                          : 'bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600 cursor-pointer'
+                      }`}
                     >
                       <Plus className="w-3 h-3" />
                     </button>
@@ -650,7 +718,8 @@ export const POSView: React.FC = () => {
                     </button>
                   </div>
                 </div>
-              ))
+                );
+              })
             )}
           </div>
 
@@ -712,6 +781,7 @@ export const POSView: React.FC = () => {
       {bulkProduct && (
         <BulkWeightModal
           product={bulkProduct}
+          maxAvailableStock={getRemainingStock(bulkProduct)}
           onConfirm={(qty, isBulk, money) => {
             addToCart(bulkProduct, qty, isBulk, money);
             setBulkProduct(null);

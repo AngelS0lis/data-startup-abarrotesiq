@@ -1,4 +1,4 @@
-name: AbarrotesIQ · CI/CD Pruebas de Datos y FastAPI (E3)
+name: AbarrotesIQ · CI/CD Pruebas y Blindaje (E4)
 
 on:
   push:
@@ -26,13 +26,15 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r services/tablero/requirements.txt
-          pip install httpx pytest
+          pip install matplotlib httpx pytest
 
-      - name: 4. Verificar pipeline de limpieza y entrenamiento de modelos (ARIMA + 4 Clasificadores)
+      - name: 4. Verificar pipeline de limpieza, modelos y auditoría de seguridad (E4)
         run: |
           python services/worker/limpieza.py
           python services/modelos/entrenar_modelos.py
+          python services/modelos/validacion_e4.py
+          python services/auditoria_seguridad_e4.py
 
-      - name: 5. Ejecutar suite de pruebas automatizadas (Transformaciones + Endpoints FastAPI)
+      - name: 5. Ejecutar suite de pruebas automatizadas (Transformaciones, API y Blindaje E4)
         run: |
-          pytest tests/test_limpieza.py tests/test_api_endpoints.py -v --tb=short
+          pytest tests/test_limpieza.py tests/test_api_endpoints.py tests/test_blindaje_e4.py -v --tb=short

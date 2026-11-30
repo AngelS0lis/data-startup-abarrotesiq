@@ -90,24 +90,59 @@ def asegurar_bucket_web(s3: any, region: str) -> str:
 def desplegar_web_en_aws_s3() -> str:
     dist_dir = RAIZ / "dist"
     app_js = dist_dir / "assets" / "app.js"
-    if not app_js.exists() or app_js.stat().st_size < 900_000:
-        esbuild_exe = RAIZ / "node_modules" / "@esbuild" / "win32-x64" / "esbuild.exe"
-        if esbuild_exe.exists():
-            (dist_dir / "assets").mkdir(parents=True, exist_ok=True)
-            subprocess.run(
-                [
-                    str(esbuild_exe),
-                    str(RAIZ / "src" / "main.tsx"),
-                    "--bundle",
-                    "--format=iife",
-                    "--jsx=automatic",
-                    "--minify",
-                    "--conditions=style",
-                    f"--outfile={app_js}",
-                ],
-                cwd=str(RAIZ),
-                check=True,
-            )
+    esbuild_exe = RAIZ / "node_modules" / "@esbuild" / "win32-x64" / "esbuild.exe"
+    if esbuild_exe.exists():
+        print("🔨 Compilando última versión de Abarrotes IQ (Web + Apps Nativas)...")
+        (dist_dir / "assets").mkdir(parents=True, exist_ok=True)
+        subprocess.run(
+            [
+                str(esbuild_exe),
+                str(RAIZ / "src" / "main.tsx"),
+                "--bundle",
+                "--format=iife",
+                "--jsx=automatic",
+                "--minify",
+                "--conditions=style",
+                "--alias:react-is=./src/utils/reactIsShim.ts",
+                f"--outfile={app_js}",
+            ],
+            cwd=str(RAIZ),
+            check=True,
+        )
+        sw_src = RAIZ / "public" / "sw.js"
+        if sw_src.exists():
+            (dist_dir / "sw.js").write_bytes(sw_src.read_bytes())
+        tw_src = RAIZ / "public" / "tailwind-browser.js"
+        if tw_src.exists():
+            (dist_dir / "assets" / "tailwind-browser.js").write_bytes(tw_src.read_bytes())
+
+    # Actualiza automáticamente el ejecutable nativo Windows (release-win/Abarrotes IQ/Abarrotes IQ.exe)
+    build_exe_cjs = RAIZ / "electron" / "build_exe.cjs"
+    if build_exe_cjs.exists():
+        try:
+            subprocess.run(["node", str(build_exe_cjs)], cwd=str(RAIZ), check=False)
+        except Exception:
+            pass
+
+    # Si existe el proyecto Android Capacitor, sincroniza también la carpeta offline dist/
+    cap_cli = RAIZ / "node_modules" / "@capacitor" / "cli" / "bin" / "capacitor"
+    if (RAIZ / "android").exists() and cap_cli.exists():
+        try:
+            subprocess.run(["node", str(cap_cli), "copy", "android"], cwd=str(RAIZ), check=False)
+        except Exception:
+            pass
+        # Si ya está instalado el Android SDK en el equipo, regenera automáticamente Abarrotes-IQ.apk
+        sdk_local = Path(os.path.expandvars(r"%LOCALAPPDATA%\Android\Sdk\platforms\android-36"))
+        apk_script = RAIZ / "scripts" / "instalar_android_y_generar_apk.ps1"
+        if sdk_local.exists() and apk_script.exists():
+            try:
+                subprocess.run(
+                    ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(apk_script)],
+                    cwd=str(RAIZ),
+                    check=False,
+                )
+            except Exception:
+                pass
 
     ak = os.getenv("AWS_ACCESS_KEY_ID", "").strip()
     sk = os.getenv("AWS_SECRET_ACCESS_KEY", "").strip()
@@ -140,19 +175,46 @@ def desplegar_web_en_aws_s3() -> str:
         },
     )
 
-    politica_lectura_web = {
-        "Version": "2012-10-17",
-        "Statement": [
+    sync_channel_id = os.getenv("POS_SYNC_CHANNEL_ID", "").strip()
+    statements = [
+        {
+            "Sid": "LecturaPublicaAbarrotesIQ",
+            "Effect": "Allow",
+            "Principal": "*",
+            "Action": ["s3:GetObject"],
+            "Resource": [f"arn:aws:s3:::{web_bucket}/*"],
+        }
+    ]
+    if sync_channel_id and len(sync_channel_id) >= 32:
+        statements.append(
             {
-                "Sid": "LecturaPublicaAbarrotesIQ",
+                "Sid": "SincronizacionPrivadaWebAppsNativas",
                 "Effect": "Allow",
                 "Principal": "*",
-                "Action": ["s3:GetObject"],
-                "Resource": [f"arn:aws:s3:::{web_bucket}/*"],
+                "Action": ["s3:GetObject", "s3:PutObject"],
+                "Resource": [f"arn:aws:s3:::{web_bucket}/sync/{sync_channel_id}.json"],
             }
-        ],
+        )
+
+    politica_lectura_web = {
+        "Version": "2012-10-17",
+        "Statement": statements,
     }
     s3.put_bucket_policy(Bucket=web_bucket, Policy=json.dumps(politica_lectura_web))
+    s3.put_bucket_cors(
+        Bucket=web_bucket,
+        CORSConfiguration={
+            "CORSRules": [
+                {
+                    "AllowedHeaders": ["*"],
+                    "AllowedMethods": ["GET", "PUT", "HEAD"],
+                    "AllowedOrigins": ["*"],
+                    "ExposeHeaders": ["ETag", "Last-Modified"],
+                    "MaxAgeSeconds": 3600,
+                }
+            ]
+        },
+    )
     s3.put_bucket_website(
         Bucket=web_bucket,
         WebsiteConfiguration={

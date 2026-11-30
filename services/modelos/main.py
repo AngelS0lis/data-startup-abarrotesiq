@@ -12,6 +12,7 @@ Expone en producción:
 
 from __future__ import annotations
 
+import json
 import pickle
 import sys
 from pathlib import Path
@@ -22,7 +23,9 @@ from pydantic import BaseModel, Field
 
 RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(RAIZ / "services"))
 
+from security_middleware import BlindajeAPIMiddleware
 from entrenar_modelos import (
     construir_y_guardar_modelos,
     pronosticar_horizonte_sarima,
@@ -30,13 +33,14 @@ from entrenar_modelos import (
 )
 
 app = FastAPI(
-    title="AbarrotesIQ · API de Modelos Predictivos ARIMA y Clasificador (E3)",
+    title="AbarrotesIQ · API Blindada de Modelos Predictivos (E4)",
     description=(
-        "Servicio en contenedor para pronóstico de flujo de efectivo a 7–30 días con banda de confianza al 95% "
-        "(`/pronostico`) y clasificación preventiva de riesgo de liquidez (`/clasificar`) para **Abarrotes 'Judith'**."
+        "Servicio protegido para pronóstico de flujo de efectivo, clasificación preventiva, "
+        "validación Walk-Forward, Red Recurrente GRU y Cadena de Markov para **Abarrotes 'Judith'**."
     ),
-    version="3.0.0",
+    version="4.0.0",
 )
+app.add_middleware(BlindajeAPIMiddleware, max_peticiones_por_minuto=60)
 
 _CACHE_MODELOS: dict = {}
 
@@ -166,3 +170,15 @@ def obtener_metricas_modelos():
             "justificacion_recall_vs_precision": mods["clf"]["justificacion_recall_vs_precision"],
         },
     }
+
+
+@app.get("/validacion-e4", tags=["Validación Walk-Forward, GRU y Markov (E4)"])
+def obtener_validacion_avanzada_e4():
+    """Devuelve los resultados de Backtesting Walk-Forward contra el modelo ingenuo estacional,
+    comparativa de la Red Recurrente GRU y la Matriz de Transición de la Cadena de Markov.
+    """
+    ruta_val = RAIZ / "models" / "validacion_e4.json"
+    if ruta_val.exists():
+        return json.loads(ruta_val.read_text(encoding="utf-8"))
+    from validacion_e4 import ejecutar_flujo_completo_e4_u3
+    return ejecutar_flujo_completo_e4_u3()

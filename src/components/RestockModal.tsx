@@ -61,7 +61,8 @@ export const RestockModal: React.FC<RestockModalProps> = ({
   };
 
   const handleCustomAdd = (productId: string) => {
-    const val = parseFloat(customQty[productId] || '0');
+    const rawVal = parseFloat(customQty[productId] || '0');
+    const val = Math.min(5000, rawVal);
     if (!isNaN(val) && val > 0) {
       handleQuickAdd(productId, val);
       setCustomQty((prev) => ({ ...prev, [productId]: '' }));
@@ -249,11 +250,21 @@ export const RestockModal: React.FC<RestockModalProps> = ({
                           <input
                             type="number"
                             min="1"
+                            max="5000"
                             placeholder="Cant"
                             value={customQty[item.product.id] || ''}
-                            onChange={(e) =>
-                              setCustomQty({ ...customQty, [item.product.id]: e.target.value })
-                            }
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              if (raw === '') {
+                                setCustomQty({ ...customQty, [item.product.id]: '' });
+                                return;
+                              }
+                              const num = parseFloat(raw);
+                              setCustomQty({
+                                ...customQty,
+                                [item.product.id]: isNaN(num) ? '' : String(Math.min(5000, Math.max(1, num))),
+                              });
+                            }}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter') handleCustomAdd(item.product.id);
                             }}

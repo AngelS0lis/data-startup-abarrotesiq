@@ -24,7 +24,7 @@ export interface Product {
   salePrice: number;
   stock: number;
   minStock: number;
-  unit: 'pza' | 'kg' | 'paq' | 'litro';
+  unit: 'pza' | 'kg' | 'paq' | 'litro' | 'vaso';
   isBulk?: boolean; // Venta a granel / peso
   emoji?: string;
   image?: string; // URL o Data URL (base64) de la imagen del producto
@@ -151,7 +151,7 @@ export interface User {
   username: string;
   name: string;
   role: UserRole;
-  pin: string; // PIN numérico (ej. 1234) o clave de acceso
+  pinHash: string;
   emoji?: string;
   phone?: string;
   createdAt: string;

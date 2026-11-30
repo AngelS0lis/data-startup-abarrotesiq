@@ -124,6 +124,10 @@ export const soundEffects = {
     soundEffects.scan();
   },
 
+  beep: () => {
+    soundEffects.scan();
+  },
+
   /** Subtle UI click tone */
   click: () => {
     try {

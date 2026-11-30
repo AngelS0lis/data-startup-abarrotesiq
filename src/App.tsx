@@ -8,47 +8,45 @@ import { CashShiftView } from './components/CashShiftView/CashShiftView';
 import { SalesHistoryView } from './components/SalesHistoryView/SalesHistoryView';
 import { SalesDashboard } from './components/Dashboard/SalesDashboard';
 import { SettingsModal } from './components/SettingsModal';
-import { GoogleSheetsModal } from './components/GoogleSheetsModal';
 import { AuthModal } from './components/AuthModal';
-import { Keyboard, HelpCircle, WifiOff, RefreshCw, Lock } from 'lucide-react';
+import { MasterLoginGate } from './components/MasterLoginGate';
+import { Keyboard, Lock } from 'lucide-react';
 
 const POSAppContent: React.FC = () => {
   const {
     settings,
     activeTab,
     setActiveTab,
-    isOnline,
-    pendingSyncCount,
-    isSyncingSheets,
-    syncPendingOfflineSales,
+    isSystemAuthenticated,
     isAuthModalOpen,
     setIsAuthModalOpen,
     authModalMode
   } = usePOS();
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
-  const [isGoogleSheetsOpen, setIsGoogleSheetsOpen] = useState<boolean>(false);
 
   // Enforce tab restriction in Kiosk Mode
   useEffect(() => {
-    if (settings.kioskMode && (activeTab === 'inventario' || activeTab === 'fiados' || activeTab === 'dashboard' || activeTab === 'historial')) {
+    if (
+      settings.kioskMode &&
+      (activeTab === 'inventario' ||
+        activeTab === 'fiados' ||
+        activeTab === 'dashboard' ||
+        activeTab === 'historial')
+    ) {
       setActiveTab('pos');
     }
   }, [settings.kioskMode, activeTab, setActiveTab]);
 
   // Keyboard navigation shortcuts
   useEffect(() => {
+    if (!isSystemAuthenticated) return;
     const handleGlobalShortcuts = (e: KeyboardEvent) => {
-      // Ctrl + B or Cmd + B -> Switch to POS view and focus search
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
         e.preventDefault();
         setActiveTab('pos');
-      }
-      // F1 -> Switch to POS view
-      else if (e.key === 'F1') {
+      } else if (e.key === 'F1') {
         setActiveTab('pos');
-      }
-      // F3 -> Switch to Inventory (disabled in Kiosk Mode)
-      else if (e.key === 'F3') {
+      } else if (e.key === 'F3') {
         e.preventDefault();
         if (!settings.kioskMode) {
           setActiveTab('inventario');
@@ -57,62 +55,30 @@ const POSAppContent: React.FC = () => {
     };
     window.addEventListener('keydown', handleGlobalShortcuts);
     return () => window.removeEventListener('keydown', handleGlobalShortcuts);
-  }, [setActiveTab, settings.kioskMode]);
+  }, [setActiveTab, settings.kioskMode, isSystemAuthenticated]);
+
+  if (!isSystemAuthenticated) {
+    return <MasterLoginGate />;
+  }
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans transition-colors duration-150">
+    <div className="h-screen w-full overflow-hidden overscroll-none flex flex-col bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans transition-colors duration-150">
       {/* Top Header */}
-      <Header
-        onOpenSettings={() => setIsSettingsOpen(true)}
-        onOpenGoogleSheets={() => setIsGoogleSheetsOpen(true)}
-      />
-
-      {/* Offline Alert Strip */}
-      {!isOnline && (
-        <div className="bg-amber-500 text-slate-950 px-4 py-1.5 text-xs font-bold flex items-center justify-between shadow-xs z-20">
-          <div className="flex items-center gap-2">
-            <WifiOff className="w-4 h-4 text-slate-950 shrink-0" />
-            <span>
-              Modo sin conexión: Las transacciones se guardan en tu navegador con IndexedDB.
-            </span>
-          </div>
-          <span className="text-[11px] font-semibold opacity-90 hidden md:inline">
-            Se sincronizarán automáticamente con Google Sheets cuando vuelva internet.
-          </span>
-        </div>
-      )}
-
-      {/* Pending Sync Alert Strip when Online */}
-      {isOnline && pendingSyncCount > 0 && (
-        <div className="bg-emerald-800 text-emerald-100 px-4 py-1.5 text-xs font-bold flex items-center justify-between shadow-xs z-20">
-          <div className="flex items-center gap-2">
-            <RefreshCw className={`w-3.5 h-3.5 ${isSyncingSheets ? 'animate-spin' : ''}`} />
-            <span>
-              {pendingSyncCount} venta(s) guardadas localmente pendientes de sincronizar con Google Sheets.
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => syncPendingOfflineSales()}
-            disabled={isSyncingSheets}
-            className="px-2.5 py-0.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-[11px] font-bold border border-emerald-500/40 cursor-pointer transition-colors shadow-2xs"
-          >
-            {isSyncingSheets ? 'Sincronizando...' : 'Sincronizar ahora'}
-          </button>
-        </div>
-      )}
+      <Header onOpenSettings={() => setIsSettingsOpen(true)} />
 
       {/* Main View Area */}
-      <main className="flex-1 pb-14">
-        {activeTab === 'pos' && <POSView />}
+      <main className="flex-1 overflow-y-auto overflow-x-hidden no-scrollbar overscroll-none pb-14">
+        {activeTab === 'pos' && (
+          <div id="pos-main-view">
+            <POSView />
+          </div>
+        )}
         {activeTab === 'dashboard' && (
           <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4">
             <SalesDashboard onBackToPOS={() => setActiveTab('pos')} />
           </div>
         )}
-        {activeTab === 'inventario' && (
-          <InventoryView onOpenGoogleSheets={() => setIsGoogleSheetsOpen(true)} />
-        )}
+        {activeTab === 'inventario' && <InventoryView />}
         {activeTab === 'fiados' && <FiadosView />}
         {activeTab === 'corte' && <CashShiftView />}
         {activeTab === 'historial' && <SalesHistoryView />}
@@ -202,24 +168,14 @@ const POSAppContent: React.FC = () => {
         </div>
 
         <div className="hidden md:flex items-center gap-2 text-slate-300 font-sans text-xs shrink-0 ml-2">
-          <span>Punto de Venta Abarrotes v1.0</span>
+          <span>{settings.storeName}</span>
         </div>
       </footer>
 
       {/* Settings Modal */}
-      {isSettingsOpen && (
-        <SettingsModal
-          onClose={() => setIsSettingsOpen(false)}
-          onOpenGoogleSheets={() => setIsGoogleSheetsOpen(true)}
-        />
-      )}
+      {isSettingsOpen && <SettingsModal onClose={() => setIsSettingsOpen(false)} />}
 
-      {/* Google Sheets Modal */}
-      {isGoogleSheetsOpen && (
-        <GoogleSheetsModal onClose={() => setIsGoogleSheetsOpen(false)} />
-      )}
-
-      {/* Auth Modal (Login / Register / User Switch) */}
+      {/* Staff Shift Switch Modal */}
       {isAuthModalOpen && (
         <AuthModal
           isOpen={isAuthModalOpen}

@@ -94,7 +94,7 @@ export const SalesDashboard: React.FC<SalesDashboardProps> = ({ onBackToPOS }) =
     return getShadesForColor(primaryColor || settings.primaryColor || 'emerald')[600] || '#059669';
   }, [primaryColor, settings.primaryColor]);
 
-  const [dateRange, setDateRange] = useState<DateRangeFilter>('all122');
+  const [dateRange, setDateRange] = useState<DateRangeFilter>('today');
   const [topSortBy, setTopSortBy] = useState<TopSortBy>('revenue');
   const [salesChartType, setSalesChartType] = useState<'area' | 'bar'>('area');
   const [isRestockModalOpen, setIsRestockModalOpen] = useState<boolean>(false);
@@ -166,8 +166,10 @@ export const SalesDashboard: React.FC<SalesDashboardProps> = ({ onBackToPOS }) =
   // 1. Process Daily Sales for the selected date range (anchored to latest sale date in dataset)
   const { dailySalesData, periodSales, totalRevenue, totalTickets, avgTicket, totalItemsSold } =
     useMemo(() => {
-      // Determine anchor date: if there is a sale matching literal today, use literal today; otherwise use max date in sales (2026-10-23)
-      const literalToday = new Date().toISOString().slice(0, 10);
+      const nowObj = new Date();
+      const literalToday = `${nowObj.getFullYear()}-${String(nowObj.getMonth() + 1).padStart(2, '0')}-${String(
+        nowObj.getDate()
+      ).padStart(2, '0')}`;
       let latestDateStr = literalToday;
       if (sales.length > 0 && !sales.some((s) => s.date.startsWith(literalToday))) {
         latestDateStr = sales.reduce((maxD, s) => {
@@ -178,8 +180,8 @@ export const SalesDashboard: React.FC<SalesDashboardProps> = ({ onBackToPOS }) =
       const anchorDate = new Date(`${latestDateStr}T12:00:00`);
 
       if (dateRange === 'today') {
-        // Latest day by hour intervals (from 07:00 to 21:00)
-        const todayPrefix = latestDateStr;
+        // Literal today by hour intervals (starts at $0.00 on every new day)
+        const todayPrefix = literalToday;
         const filtered = sales.filter((s) => s.date.startsWith(todayPrefix));
 
         const hourMap: Record<number, { hourLabel: string; total: number; tickets: number; items: number }> = {};
@@ -462,25 +464,25 @@ export const SalesDashboard: React.FC<SalesDashboardProps> = ({ onBackToPOS }) =
           <div className="flex flex-wrap items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
             <button
               type="button"
-              onClick={() => setDateRange('all122')}
+              onClick={() => setDateRange('today')}
               className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${
-                dateRange === 'all122'
+                dateRange === 'today'
                   ? 'bg-emerald-600 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
               }`}
             >
-              122 días (Jun–Oct)
+              Hoy
             </button>
             <button
               type="button"
-              onClick={() => setDateRange('30days')}
+              onClick={() => setDateRange('7days')}
               className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${
-                dateRange === '30days'
+                dateRange === '7days'
                   ? 'bg-emerald-600 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
               }`}
             >
-              30 días
+              7 días
             </button>
             <button
               type="button"
@@ -495,25 +497,25 @@ export const SalesDashboard: React.FC<SalesDashboardProps> = ({ onBackToPOS }) =
             </button>
             <button
               type="button"
-              onClick={() => setDateRange('7days')}
+              onClick={() => setDateRange('30days')}
               className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${
-                dateRange === '7days'
+                dateRange === '30days'
                   ? 'bg-emerald-600 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
               }`}
             >
-              Últimos 7 días
+              30 días
             </button>
             <button
               type="button"
-              onClick={() => setDateRange('today')}
+              onClick={() => setDateRange('all122')}
               className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${
-                dateRange === 'today'
+                dateRange === 'all122'
                   ? 'bg-emerald-600 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
               }`}
             >
-              Último día (Horas)
+              Historial Completo
             </button>
           </div>
 
@@ -1270,7 +1272,7 @@ export const SalesDashboard: React.FC<SalesDashboardProps> = ({ onBackToPOS }) =
             Métodos de Pago Utilizados
           </h3>
           <p className="text-xs text-slate-400 mb-4">
-            Ingresos clasificados por efectivo, tarjeta y libreta de fiados
+            Ingresos cobrados en efectivo, tarjeta y cuentas de fiado
           </p>
 
           <div className="space-y-3.5">

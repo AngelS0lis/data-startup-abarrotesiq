@@ -1,7 +1,7 @@
 {
-  "name": "Abarrotes Judith · POS & AbarrotesIQ",
-  "short_name": "AbarrotesIQ",
-  "description": "Punto de Venta Offline + Copiloto de Liquidez y Proveedores en la Nube para Abarrotes Judith",
+  "name": "Abarrotes IQ",
+  "short_name": "Abarrotes IQ",
+  "description": "Sistema de Punto de Venta, Inventario y Control de Proveedores",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

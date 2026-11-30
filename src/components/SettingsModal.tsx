@@ -34,7 +34,7 @@ interface SettingsModalProps {
   onOpenGoogleSheets?: () => void;
 }
 
-export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onOpenGoogleSheets }) => {
+export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
   const {
     settings,
     updateSettings,
@@ -50,8 +50,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onOpenGoo
     headerBgColor,
     setHeaderBgColor,
     highContrast,
-    toggleHighContrast,
-    pendingSyncCount
+    toggleHighContrast
   } = usePOS();
 
   const [formData, setFormData] = useState<StoreSettings>({
@@ -101,19 +100,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onOpenGoo
       try {
         const parsed = JSON.parse(event.target?.result as string);
         if (parsed.products && Array.isArray(parsed.products)) {
-          localStorage.setItem('pos_abarrotes_products_v3', JSON.stringify(parsed.products));
+          localStorage.setItem('pos_abarrotes_products_v5', JSON.stringify(parsed.products));
         }
         if (parsed.sales && Array.isArray(parsed.sales)) {
-          localStorage.setItem('pos_abarrotes_sales_v3', JSON.stringify(parsed.sales));
+          localStorage.setItem('pos_abarrotes_sales_v5', JSON.stringify(parsed.sales));
         }
         if (parsed.customers && Array.isArray(parsed.customers)) {
-          localStorage.setItem('pos_abarrotes_customers_v3', JSON.stringify(parsed.customers));
+          localStorage.setItem('pos_abarrotes_customers_v5', JSON.stringify(parsed.customers));
         }
         if (parsed.shift) {
-          localStorage.setItem('pos_abarrotes_shift_v3', JSON.stringify(parsed.shift));
+          localStorage.setItem('pos_abarrotes_shift_v5', JSON.stringify(parsed.shift));
         }
         if (parsed.settings) {
-          localStorage.setItem('pos_abarrotes_settings_v3', JSON.stringify(parsed.settings));
+          localStorage.setItem('pos_abarrotes_settings_v5', JSON.stringify(parsed.settings));
         }
         setImportStatus('¡Respaldo importado correctamente! Recargando datos...');
         setTimeout(() => {
@@ -294,50 +293,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onOpenGoo
                   className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
                 />
               </div>
-
-              {/* QR Code toggle */}
-              <div className="flex items-center justify-between pt-2 border-t border-slate-200">
-                <div className="flex items-start gap-2">
-                  <QrCode className="w-4 h-4 text-emerald-600 mt-0.5" />
-                  <div>
-                    <span className="text-xs font-medium text-slate-700 block">
-                      Código QR de contacto en ticket
-                    </span>
-                    <span className="text-[11px] text-slate-500">
-                      Imprime código QR al final del ticket para atención y pedidos
-                    </span>
-                  </div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={formData.showQrOnTicket ?? true}
-                  onChange={(e) =>
-                    setFormData({ ...formData, showQrOnTicket: e.target.checked })
-                  }
-                  className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
-                />
-              </div>
-
-              {/* Contact Link / WhatsApp input */}
-              {(formData.showQrOnTicket ?? true) && (
-                <div className="pt-2">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Enlace de contacto para el QR (WhatsApp o Web):
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.contactUrl || ''}
-                    placeholder="https://wa.me/525555551234 o link de tienda"
-                    onChange={(e) =>
-                      setFormData({ ...formData, contactUrl: e.target.value })
-                    }
-                    className="w-full p-2 bg-white border border-slate-300 rounded-lg text-xs font-mono"
-                  />
-                  <p className="text-[10px] text-slate-500 mt-1">
-                    Si se deja vacío, se genera automáticamente con el número de teléfono configurado arriba.
-                  </p>
-                </div>
-              )}
             </div>
 
             {/* Sound Toggle */}
@@ -858,7 +813,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onOpenGoo
                 <div className="mt-3 pt-3 border-t border-indigo-200/80 dark:border-indigo-900/60 space-y-2.5 text-xs text-indigo-950 dark:text-indigo-200 animate-in fade-in">
                   <p className="text-[11px] leading-relaxed">
                     🔒 <strong>Seguridad en mostrador:</strong> Se ocultan del menú las opciones de{' '}
-                    <strong>Inventario</strong> y <strong>Libreta de Fiados</strong>. La interfaz se
+                    <strong>Inventario</strong> y <strong>Fiados</strong>. La interfaz se
                     restringe al proceso de cobro ágil para que los cajeros no modifiquen existencias ni
                     cuentas por cobrar.
                   </p>
@@ -870,15 +825,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onOpenGoo
                           PIN de Desbloqueo / Salida:
                         </span>
                         <span className="text-[10px] text-slate-400">
-                          Código para abrir ajustes o salir de kiosco (ej. 1234)
+                          Código personalizado o PIN de administración
                         </span>
                       </div>
                     </div>
                     <div className="relative w-28">
                       <input
                         type={showPin ? 'text' : 'password'}
-                        maxLength={6}
-                        placeholder="1234"
+                        maxLength={8}
+                        placeholder="PIN"
                         value={formData.kioskPin ?? ''}
                         onChange={(e) =>
                           setFormData({
@@ -909,53 +864,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onOpenGoo
               Guardar Configuración
             </button>
           </form>
-
-          {/* Google Sheets Cloud Synchronization Section */}
-          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
-            <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
-              Sincronización en la Nube
-            </span>
-
-            <div className="p-3.5 bg-emerald-50/90 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 rounded-xl space-y-2">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-emerald-600 flex items-center justify-center text-white shadow-xs shrink-0">
-                    <FileSpreadsheet className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <span className="text-xs font-bold text-slate-800 dark:text-slate-100 block">
-                      Google Sheets
-                    </span>
-                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Sincroniza y respalda tus ventas, catálogo e inventario en vivo
-                    </span>
-                  </div>
-                </div>
-
-                {onOpenGoogleSheets && (
-                  <button
-                    type="button"
-                    id="btn-settings-open-google-sheets"
-                    onClick={() => {
-                      onClose();
-                      onOpenGoogleSheets();
-                    }}
-                    className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold text-xs rounded-lg transition-all flex items-center gap-1.5 shadow-xs cursor-pointer shrink-0"
-                  >
-                    <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-200" />
-                    <span>Sincronizar</span>
-                  </button>
-                )}
-              </div>
-
-              {pendingSyncCount > 0 && (
-                <div className="text-[11px] font-medium text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5 pt-1.5 border-t border-emerald-200/60 dark:border-emerald-800/40">
-                  <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-                  <span>{pendingSyncCount} venta(s) pendientes de subir a tu hoja de cálculo</span>
-                </div>
-              )}
-            </div>
-          </div>
 
           {/* Backup and Restore Section */}
           <div className="pt-3 border-t border-slate-200 space-y-3">
@@ -996,7 +904,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onOpenGoo
                 onClick={() => {
                   if (
                     confirm(
-                      '¿Restablecer todo a los datos iniciales de muestra (35 productos de abarrotes, clientes y catálogo precargado)?'
+                      '¿Restablecer el catálogo, inventario y registros de la tienda a sus valores iniciales?'
                     )
                   ) {
                     resetAllData();
@@ -1006,7 +914,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onOpenGoo
                 className="w-full py-2 rounded-xl text-rose-700 hover:bg-rose-50 border border-rose-200 text-xs font-bold transition-colors flex items-center justify-center gap-1.5"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
-                <span>Restablecer Datos de Muestra Originales</span>
+                <span>Restablecer Catálogo e Inventario Inicial</span>
               </button>
             </div>
           </div>

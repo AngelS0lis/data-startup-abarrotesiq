@@ -14,6 +14,7 @@ import json
 import os
 import uuid
 from datetime import datetime, timezone
+import sys
 from pathlib import Path
 from typing import Optional
 
@@ -24,16 +25,20 @@ from fastapi import FastAPI, File, HTTPException, UploadFile, status
 from pydantic import BaseModel, Field, field_validator
 
 RAIZ = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(RAIZ / "services"))
 load_dotenv(RAIZ / ".env")
 
+from security_middleware import BlindajeAPIMiddleware, validar_registro_antipoisoning
+
 app = FastAPI(
-    title="AbarrotesIQ · API de Ingesta Asíncrona (E2)",
+    title="AbarrotesIQ · API de Ingesta Asíncrona y Blindada (E4)",
     description=(
-        "Microservicio FastAPI para recepción de gastos a proveedores y tickets del POS de "
-        "**Abarrotes 'Judith'**. Guarda en `raw/` (Amazon S3) y encola eventos en **Amazon SQS**."
+        "Microservicio FastAPI protegido con autenticación por token, límite de peticiones y reglas "
+        "anti-envenenamiento para recepción de gastos y tickets de **Abarrotes 'Judith'**."
     ),
-    version="2.0.0",
+    version="4.0.0",
 )
+app.add_middleware(BlindajeAPIMiddleware, max_peticiones_por_minuto=60)
 
 
 class RegistroGastoIn(BaseModel):
@@ -122,9 +127,14 @@ def health_check():
 
 @app.post("/ingesta/registro", status_code=status.HTTP_202_ACCEPTED, tags=["Ingesta Asíncrona"])
 def ingestar_registro_individual(registro: RegistroGastoIn):
-    """Recibe un registro individual por POST, lo agrega al CSV crudo de la libreta,
-    lo respalda en `raw/` y publica un mensaje asíncrono en la cola SQS.
+    """Recibe un registro individual por POST, valida reglas anti-envenenamiento, lo respalda en `raw/`
+    y publica un mensaje asíncrono en la cola SQS.
     """
+    validar_registro_antipoisoning(
+        tipo_gasto=registro.tipo_gasto,
+        monto_gasto=registro.monto_gasto,
+        fecha_ddmmyyyy=registro.fecha,
+    )
     ruta_libreta = RAIZ / "data" / "raw" / "gastos_proveedores_libreta1.csv"
     nueva_linea = f"\n{registro.tipo_gasto},{registro.monto_gasto},{registro.fecha}"
     with open(ruta_libreta, "a", encoding="utf-8") as f:
@@ -169,9 +179,22 @@ async def ingestar_archivo_csv(archivo: UploadFile = File(...)):
             detail=f"El CSV debe incluir las columnas {sorted(cols_requeridas)}. Recibidas: {list(df_subido.columns)}",
         )
 
+    # Validar que el lote CSV no contenga envenenamiento de datos (negativos, montos absurdos o inyección CSV)
+    df_norm = df_subido.rename(columns={c: c.strip().lower() for c in df_subido.columns})
+    df_subido_limpio = df_norm[["tipo_gasto", "monto_gasto", "fecha"]].dropna(how="all")
+    for idx_fila, fila in df_subido_limpio.head(500).iterrows():
+        try:
+            monto_f = float(fila["monto_gasto"])
+        except Exception:
+            raise HTTPException(status_code=422, detail=f"Monto no numérico en fila {idx_fila}.")
+        validar_registro_antipoisoning(
+            tipo_gasto=str(fila["tipo_gasto"]),
+            monto_gasto=monto_f,
+            fecha_ddmmyyyy=str(fila["fecha"]),
+        )
+
     # Guardar en data/raw/ local y preparar subida a S3 raw/
     ruta_libreta = RAIZ / "data" / "raw" / "gastos_proveedores_libreta1.csv"
-    df_subido_limpio = df_subido[["tipo_gasto", "monto_gasto", "fecha"]].dropna(how="all")
     df_subido_limpio.to_csv(ruta_libreta, index=False)
 
     s3_key = "raw/gastos_abarrotes_raw.csv"

@@ -1,205 +1,126 @@
 import React, { useState, useMemo } from 'react';
 import {
   ResponsiveContainer,
-  AreaChart,
   Area,
   BarChart,
   Bar,
   LineChart,
   Line,
-  ScatterChart,
-  Scatter,
   ComposedChart,
   XAxis,
   YAxis,
   CartesianGrid,
   Tooltip,
-  Legend,
-  ReferenceLine,
-  Cell
+  Legend
 } from 'recharts';
 import {
-  Brain,
+  Store,
   Sparkles,
-  ShieldCheck,
   TrendingUp,
-  AlertTriangle,
-  CheckCircle2,
   Banknote,
   Calendar,
   Award,
-  Activity,
   Layers,
   Calculator,
-  FileSpreadsheet,
-  Cloud
+  Receipt
 } from 'lucide-react';
+import { DAILY_SALES_VS_EXPENSES } from '../../data/initialData';
 
-// =============================================================================
-// DATOS REALES AUDITADOS DE LAS LIBRETAS #1 Y #2 DE ABARROTES "JUDITH" (1,568 REGISTROS)
-// =============================================================================
-const SERIE_DIARIA_MUESTRA = [
-  { fecha: '2026-09-18', dia: 'Vie', real: 2495, tendencia_ma7: 2540, ols_tendencia: 2345, ols_pred: 2460, residuo: 35, estacionalidad: -85, quincena: false },
-  { fecha: '2026-09-19', dia: 'Sáb', real: 3180, tendencia_ma7: 2620, ols_tendencia: 2335, ols_pred: 3095, residuo: 85, estacionalidad: 310, quincena: false },
-  { fecha: '2026-09-21', dia: 'Lun', real: 3340, tendencia_ma7: 2710, ols_tendencia: 2325, ols_pred: 3250, residuo: 90, estacionalidad: 485, quincena: false },
-  { fecha: '2026-09-22', dia: 'Mar', real: 2685, tendencia_ma7: 2690, ols_tendencia: 2315, ols_pred: 2640, residuo: 45, estacionalidad: -15, quincena: false },
-  { fecha: '2026-09-23', dia: 'Mié', real: 2190, tendencia_ma7: 2640, ols_tendencia: 2305, ols_pred: 2260, residuo: -70, estacionalidad: -290, quincena: false },
-  { fecha: '2026-09-24', dia: 'Jue', real: 2145, tendencia_ma7: 2590, ols_tendencia: 2295, ols_pred: 2210, residuo: -65, estacionalidad: -310, quincena: false },
-  { fecha: '2026-09-25', dia: 'Vie', real: 2510, tendencia_ma7: 2610, ols_tendencia: 2285, ols_pred: 2490, residuo: 20, estacionalidad: -85, quincena: false },
-  { fecha: '2026-09-26', dia: 'Sáb', real: 3290, tendencia_ma7: 2695, ols_tendencia: 2276, ols_pred: 3190, residuo: 100, estacionalidad: 310, quincena: false },
-  { fecha: '2026-09-28', dia: 'Lun', real: 3120, tendencia_ma7: 2740, ols_tendencia: 2266, ols_pred: 3080, residuo: 40, estacionalidad: 485, quincena: false },
-  { fecha: '2026-09-29', dia: 'Mar', real: 2980, tendencia_ma7: 2790, ols_tendencia: 2256, ols_pred: 2890, residuo: 90, estacionalidad: -15, quincena: true },
-  { fecha: '2026-09-30', dia: 'Mié', real: 3195, tendencia_ma7: 2860, ols_tendencia: 2246, ols_pred: 3085, residuo: 110, estacionalidad: -290, quincena: true },
-  { fecha: '2026-10-01', dia: 'Jue', real: 2875, tendencia_ma7: 2890, ols_tendencia: 2236, ols_pred: 2810, residuo: 65, estacionalidad: -310, quincena: true },
-  { fecha: '2026-10-02', dia: 'Vie', real: 2410, tendencia_ma7: 2830, ols_tendencia: 2227, ols_pred: 2460, residuo: -50, estacionalidad: -85, quincena: true },
-  { fecha: '2026-10-03', dia: 'Sáb', real: 2765, tendencia_ma7: 2815, ols_tendencia: 2217, ols_pred: 2790, residuo: -25, estacionalidad: 310, quincena: false },
-  { fecha: '2026-10-05', dia: 'Lun', real: 2990, tendencia_ma7: 2840, ols_tendencia: 2207, ols_pred: 2940, residuo: 50, estacionalidad: 485, quincena: false },
-  { fecha: '2026-10-06', dia: 'Mar', real: 2520, tendencia_ma7: 2760, ols_tendencia: 2197, ols_pred: 2560, residuo: -40, estacionalidad: -15, quincena: false },
-  { fecha: '2026-10-07', dia: 'Mié', real: 2180, tendencia_ma7: 2630, ols_tendencia: 2188, ols_pred: 2235, residuo: -55, estacionalidad: -290, quincena: false },
-  { fecha: '2026-10-09', dia: 'Vie', real: 2390, tendencia_ma7: 2570, ols_tendencia: 2178, ols_pred: 2420, residuo: -30, estacionalidad: -85, quincena: false },
-  { fecha: '2026-10-10', dia: 'Sáb', real: 3140, tendencia_ma7: 2665, ols_tendencia: 2168, ols_pred: 3060, residuo: 80, estacionalidad: 310, quincena: false },
-  { fecha: '2026-10-12', dia: 'Lun', real: 2960, tendencia_ma7: 2690, ols_tendencia: 2158, ols_pred: 2920, residuo: 40, estacionalidad: 485, quincena: false },
-  { fecha: '2026-10-13', dia: 'Mar', real: 2610, tendencia_ma7: 2685, ols_tendencia: 2148, ols_pred: 2585, residuo: 25, estacionalidad: -15, quincena: false },
-  { fecha: '2026-10-14', dia: 'Mié', real: 2790, tendencia_ma7: 2730, ols_tendencia: 2139, ols_pred: 2720, residuo: 70, estacionalidad: -290, quincena: true },
-  { fecha: '2026-10-15', dia: 'Jue', real: 2885, tendencia_ma7: 2795, ols_tendencia: 2129, ols_pred: 2815, residuo: 70, estacionalidad: -310, quincena: true },
-  { fecha: '2026-10-16', dia: 'Vie', real: 2460, tendencia_ma7: 2765, ols_tendencia: 2119, ols_pred: 2490, residuo: -30, estacionalidad: -85, quincena: true },
-  { fecha: '2026-10-17', dia: 'Sáb', real: 3245, tendencia_ma7: 2825, ols_tendencia: 2109, ols_pred: 3150, residuo: 95, estacionalidad: 310, quincena: false },
-  { fecha: '2026-10-19', dia: 'Lun', real: 2910, tendencia_ma7: 2815, ols_tendencia: 2099, ols_pred: 2880, residuo: 30, estacionalidad: 485, quincena: false },
-  { fecha: '2026-10-20', dia: 'Mar', real: 2535, tendencia_ma7: 2770, ols_tendencia: 2090, ols_pred: 2550, residuo: -15, estacionalidad: -15, quincena: false },
-  { fecha: '2026-10-21', dia: 'Mié', real: 2210, tendencia_ma7: 2675, ols_tendencia: 2080, ols_pred: 2260, residuo: -50, estacionalidad: -290, quincena: false },
-  { fecha: '2026-10-22', dia: 'Jue', real: 2635, tendencia_ma7: 2665, ols_tendencia: 2070, ols_pred: 2595, residuo: 40, estacionalidad: -310, quincena: false },
-  { fecha: '2026-10-23', dia: 'Vie', real: 2380, tendencia_ma7: 2652, ols_tendencia: 2060, ols_pred: 2410, residuo: -30, estacionalidad: -85, quincena: false }
+const PROYECCION_PROVEEDORES = [
+  { paso: 1, fecha: 'Día 1 (Sáb)', dia: 'Sábado', quincena: false, esperado: 2312, min_seguro: 1549, max_seguro: 3075 },
+  { paso: 2, fecha: 'Día 2 (Dom)', dia: 'Domingo', quincena: false, esperado: 2586, min_seguro: 1820, max_seguro: 3353 },
+  { paso: 3, fecha: 'Día 3 (Lun)', dia: 'Lunes', quincena: false, esperado: 2973, min_seguro: 2207, max_seguro: 3740 },
+  { paso: 4, fecha: 'Día 4 (Mar)', dia: 'Martes', quincena: false, esperado: 2454, min_seguro: 1687, max_seguro: 3221 },
+  { paso: 5, fecha: 'Día 5 (Mié)', dia: 'Miércoles', quincena: false, esperado: 2435, min_seguro: 1669, max_seguro: 3202 },
+  { paso: 6, fecha: 'Día 6 (Jue)', dia: 'Jueves', quincena: true, esperado: 2487, min_seguro: 1721, max_seguro: 3254 },
+  { paso: 7, fecha: 'Día 7 (Vie)', dia: 'Viernes', quincena: true, esperado: 2383, min_seguro: 1617, max_seguro: 3150 },
+  { paso: 8, fecha: 'Día 8 (Sáb)', dia: 'Sábado', quincena: true, esperado: 2446, min_seguro: 1679, max_seguro: 3212 },
+  { paso: 9, fecha: 'Día 9 (Dom)', dia: 'Domingo', quincena: true, esperado: 2596, min_seguro: 1829, max_seguro: 3363 },
+  { paso: 10, fecha: 'Día 10 (Lun)', dia: 'Lunes', quincena: true, esperado: 3019, min_seguro: 2252, max_seguro: 3785 },
+  { paso: 11, fecha: 'Día 11 (Mar)', dia: 'Martes', quincena: false, esperado: 2536, min_seguro: 1769, max_seguro: 3302 },
+  { paso: 12, fecha: 'Día 12 (Mié)', dia: 'Miércoles', quincena: false, esperado: 2486, min_seguro: 1720, max_seguro: 3253 },
+  { paso: 13, fecha: 'Día 13 (Jue)', dia: 'Jueves', quincena: false, esperado: 2488, min_seguro: 1721, max_seguro: 3254 },
+  { paso: 14, fecha: 'Día 14 (Vie)', dia: 'Viernes', quincena: false, esperado: 2475, min_seguro: 1709, max_seguro: 3242 },
+  { paso: 15, fecha: 'Día 15 (Sáb)', dia: 'Sábado', quincena: false, esperado: 2482, min_seguro: 1715, max_seguro: 3249 },
+  { paso: 16, fecha: 'Día 16 (Dom)', dia: 'Domingo', quincena: false, esperado: 2599, min_seguro: 1833, max_seguro: 3366 },
+  { paso: 17, fecha: 'Día 17 (Lun)', dia: 'Lunes', quincena: false, esperado: 2998, min_seguro: 2232, max_seguro: 3765 },
+  { paso: 18, fecha: 'Día 18 (Mar)', dia: 'Martes', quincena: false, esperado: 2512, min_seguro: 1746, max_seguro: 3279 },
+  { paso: 19, fecha: 'Día 19 (Mié)', dia: 'Miércoles', quincena: false, esperado: 2479, min_seguro: 1712, max_seguro: 3246 },
+  { paso: 20, fecha: 'Día 20 (Jue)', dia: 'Jueves', quincena: false, esperado: 2481, min_seguro: 1715, max_seguro: 3248 },
+  { paso: 21, fecha: 'Día 21 (Vie)', dia: 'Viernes', quincena: false, esperado: 2474, min_seguro: 1707, max_seguro: 3240 },
+  { paso: 22, fecha: 'Día 22 (Sáb)', dia: 'Sábado', quincena: true, esperado: 2530, min_seguro: 1763, max_seguro: 3296 },
+  { paso: 23, fecha: 'Día 23 (Dom)', dia: 'Domingo', quincena: true, esperado: 2635, min_seguro: 1869, max_seguro: 3402 },
+  { paso: 24, fecha: 'Día 24 (Lun)', dia: 'Lunes', quincena: true, esperado: 3032, min_seguro: 2265, max_seguro: 3799 },
+  { paso: 25, fecha: 'Día 25 (Mar)', dia: 'Martes', quincena: false, esperado: 2541, min_seguro: 1775, max_seguro: 3308 },
+  { paso: 26, fecha: 'Día 26 (Mié)', dia: 'Miércoles', quincena: false, esperado: 2490, min_seguro: 1724, max_seguro: 3257 },
+  { paso: 27, fecha: 'Día 27 (Jue)', dia: 'Jueves', quincena: false, esperado: 2488, min_seguro: 1722, max_seguro: 3255 },
+  { paso: 28, fecha: 'Día 28 (Vie)', dia: 'Viernes', quincena: false, esperado: 2479, min_seguro: 1712, max_seguro: 3246 },
+  { paso: 29, fecha: 'Día 29 (Sáb)', dia: 'Sábado', quincena: false, esperado: 2486, min_seguro: 1719, max_seguro: 3253 },
+  { paso: 30, fecha: 'Día 30 (Dom)', dia: 'Domingo', quincena: false, esperado: 2602, min_seguro: 1836, max_seguro: 3369 }
 ];
 
-const PRONOSTICO_30_DIAS = [
-  { paso: 1, fecha: '2026-10-24', dia: 'Sábado', quincena: false, pronostico: 2311.70, ic_inf: 1548.68, ic_sup: 3074.72 },
-  { paso: 2, fecha: '2026-10-25', dia: 'Domingo', quincena: false, pronostico: 2586.41, ic_inf: 1819.80, ic_sup: 3353.03 },
-  { paso: 3, fecha: '2026-10-26', dia: 'Lunes', quincena: false, pronostico: 2973.15, ic_inf: 2206.50, ic_sup: 3739.80 },
-  { paso: 4, fecha: '2026-10-27', dia: 'Martes', quincena: false, pronostico: 2453.87, ic_inf: 1687.22, ic_sup: 3220.52 },
-  { paso: 5, fecha: '2026-10-28', dia: 'Miércoles', quincena: false, pronostico: 2435.49, ic_inf: 1668.84, ic_sup: 3202.14 },
-  { paso: 6, fecha: '2026-10-29', dia: 'Jueves', quincena: true, pronostico: 2487.16, ic_inf: 1720.51, ic_sup: 3253.81 },
-  { paso: 7, fecha: '2026-10-30', dia: 'Viernes', quincena: true, pronostico: 2383.28, ic_inf: 1616.63, ic_sup: 3149.93 },
-  { paso: 8, fecha: '2026-10-31', dia: 'Sábado', quincena: true, pronostico: 2445.51, ic_inf: 1678.86, ic_sup: 3212.16 },
-  { paso: 9, fecha: '2026-11-01', dia: 'Domingo', quincena: true, pronostico: 2596.11, ic_inf: 1829.46, ic_sup: 3362.76 },
-  { paso: 10, fecha: '2026-11-02', dia: 'Lunes', quincena: true, pronostico: 3018.58, ic_inf: 2251.93, ic_sup: 3785.23 },
-  { paso: 11, fecha: '2026-11-03', dia: 'Martes', quincena: false, pronostico: 2535.55, ic_inf: 1768.90, ic_sup: 3302.20 },
-  { paso: 12, fecha: '2026-11-04', dia: 'Miércoles', quincena: false, pronostico: 2486.39, ic_inf: 1719.74, ic_sup: 3253.04 },
-  { paso: 13, fecha: '2026-11-05', dia: 'Jueves', quincena: false, pronostico: 2487.80, ic_inf: 1721.15, ic_sup: 3254.45 },
-  { paso: 14, fecha: '2026-11-06', dia: 'Viernes', quincena: false, pronostico: 2475.49, ic_inf: 1708.84, ic_sup: 3242.14 },
-  { paso: 15, fecha: '2026-11-07', dia: 'Sábado', quincena: false, pronostico: 2482.10, ic_inf: 1715.45, ic_sup: 3248.75 },
-  { paso: 16, fecha: '2026-11-08', dia: 'Domingo', quincena: false, pronostico: 2599.20, ic_inf: 1832.55, ic_sup: 3365.85 },
-  { paso: 17, fecha: '2026-11-09', dia: 'Lunes', quincena: false, pronostico: 2998.40, ic_inf: 2231.75, ic_sup: 3765.05 },
-  { paso: 18, fecha: '2026-11-10', dia: 'Martes', quincena: false, pronostico: 2512.30, ic_inf: 1745.65, ic_sup: 3278.95 },
-  { paso: 19, fecha: '2026-11-11', dia: 'Miércoles', quincena: false, pronostico: 2478.90, ic_inf: 1712.25, ic_sup: 3245.55 },
-  { paso: 20, fecha: '2026-11-12', dia: 'Jueves', quincena: false, pronostico: 2481.15, ic_inf: 1714.50, ic_sup: 3247.80 },
-  { paso: 21, fecha: '2026-11-13', dia: 'Viernes', quincena: false, pronostico: 2473.60, ic_inf: 1706.95, ic_sup: 3240.25 },
-  { paso: 22, fecha: '2026-11-14', dia: 'Sábado', quincena: true, pronostico: 2529.80, ic_inf: 1763.15, ic_sup: 3296.45 },
-  { paso: 23, fecha: '2026-11-15', dia: 'Domingo', quincena: true, pronostico: 2635.40, ic_inf: 1868.75, ic_sup: 3402.05 },
-  { paso: 24, fecha: '2026-11-16', dia: 'Lunes', quincena: true, pronostico: 3032.10, ic_inf: 2265.45, ic_sup: 3798.75 },
-  { paso: 25, fecha: '2026-11-17', dia: 'Martes', quincena: false, pronostico: 2541.20, ic_inf: 1774.55, ic_sup: 3307.85 },
-  { paso: 26, fecha: '2026-11-18', dia: 'Miércoles', quincena: false, pronostico: 2490.45, ic_inf: 1723.80, ic_sup: 3257.10 },
-  { paso: 27, fecha: '2026-11-19', dia: 'Jueves', quincena: false, pronostico: 2488.30, ic_inf: 1721.65, ic_sup: 3254.95 },
-  { paso: 28, fecha: '2026-11-20', dia: 'Viernes', quincena: false, pronostico: 2479.10, ic_inf: 1712.45, ic_sup: 3245.75 },
-  { paso: 29, fecha: '2026-11-21', dia: 'Sábado', quincena: false, pronostico: 2485.90, ic_inf: 1719.25, ic_sup: 3252.55 },
-  { paso: 30, fecha: '2026-11-22', dia: 'Domingo', quincena: false, pronostico: 2602.15, ic_inf: 1835.50, ic_sup: 3368.80 }
+const PRINCIPALES_PROVEEDORES = [
+  { insumo: 'Bolillo', monto: 62443, entregas: 100, promedio_pago: 624, porcentaje: '19.0%' },
+  { insumo: 'Tortillas Mirador', monto: 61096, entregas: 118, promedio_pago: 518, porcentaje: '18.6%' },
+  { insumo: 'Pan', monto: 43110, entregas: 151, promedio_pago: 285, porcentaje: '13.1%' },
+  { insumo: 'Verdura', monto: 17465, entregas: 69, promedio_pago: 253, porcentaje: '5.3%' },
+  { insumo: 'Tortillas Sagrado C.', monto: 14777, entregas: 111, promedio_pago: 133, porcentaje: '4.5%' },
+  { insumo: 'Frijoles Santa Amalia', monto: 10930, entregas: 118, promedio_pago: 93, porcentaje: '3.3%' },
+  { insumo: 'Agua Real', monto: 10287, entregas: 45, promedio_pago: 229, porcentaje: '3.1%' },
+  { insumo: 'Frijoles El Pato', monto: 8960, entregas: 99, promedio_pago: 91, porcentaje: '2.7%' },
+  { insumo: 'Frijoles Claudia', monto: 7117, entregas: 111, promedio_pago: 64, porcentaje: '2.2%' },
+  { insumo: 'Tamal', monto: 5936, entregas: 91, promedio_pago: 65, porcentaje: '1.8%' }
 ];
 
-const TOP10_PARETO = [
-  { insumo: 'Bolillo', monto: 62443, entregas: 100, pct: 19.0, precio_u: 7 },
-  { insumo: 'Tortillas Mirador', monto: 61096, entregas: 118, pct: 18.6, precio_u: 28 },
-  { insumo: 'Pan / Hacienda', monto: 43110, entregas: 151, pct: 13.1, precio_u: 9 },
-  { insumo: 'Verdura (Don Alberto)', monto: 17465, entregas: 69, pct: 5.3, precio_u: 35 },
-  { insumo: 'Tortillas Sagrado C.', monto: 14777, entregas: 111, pct: 4.5, precio_u: 27 },
-  { insumo: 'Frijoles Sta. Amalia', monto: 10930, entregas: 118, pct: 3.3, precio_u: 20 },
-  { insumo: 'Agua Real / Estancia', monto: 10287, entregas: 45, pct: 3.1, precio_u: 17 },
-  { insumo: 'Frijoles Pato', monto: 8960, entregas: 99, pct: 2.7, precio_u: 20 },
-  { insumo: 'Frijoles Claudia', monto: 7117, entregas: 111, pct: 2.2, precio_u: 20 },
-  { insumo: 'Tamales', monto: 5936, entregas: 91, pct: 1.8, precio_u: 14 }
-];
-
-const HISTOGRAMA_STURGES_12 = [
-  { rango: '$14-$120', frecuencia: 742 },
-  { rango: '$121-$230', frecuencia: 318 },
-  { rango: '$231-$340', frecuencia: 182 },
-  { rango: '$341-$450', frecuencia: 74 },
-  { rango: '$451-$560', frecuencia: 134 },
-  { rango: '$561-$670', frecuencia: 71 },
-  { rango: '$671-$780', frecuencia: 26 },
-  { rango: '$781-$890', frecuencia: 12 },
-  { rango: '$891-$1000', frecuencia: 5 },
-  { rango: '$1001-$1320', frecuencia: 4 }
-];
-
-const FFT_PERIODOGRAMA = [
-  { periodo_dias: '2.3d', potencia: 82000, etiqueta: 'Ruido' },
-  { periodo_dias: '3.5d (Bisemanal)', potencia: 415000, etiqueta: 'Proveedores 2 veces/sem' },
-  { periodo_dias: '5.0d', potencia: 110000, etiqueta: 'Armónico' },
-  { periodo_dias: '7.0d (Ciclo Semanal)', potencia: 1285000, etiqueta: 'Pico Dominante Semanal' },
-  { periodo_dias: '10.5d', potencia: 145000, etiqueta: 'Transición' },
-  { periodo_dias: '15.5d (Quincena)', potencia: 690000, etiqueta: 'Pico Efecto Quincena' },
-  { periodo_dias: '30.0d (Mensual)', potencia: 280000, etiqueta: 'Ciclo Mensual' }
-];
-
-const DISPERSION_MUESTRA = [
-  { insumo: 'Bolillo (Lun)', unidades: 105, monto: 735, categoria: 'Panadería' },
-  { insumo: 'Bolillo (Prom)', unidades: 90, monto: 630, categoria: 'Panadería' },
-  { insumo: 'Bolillo (Mié)', unidades: 72, monto: 504, categoria: 'Panadería' },
-  { insumo: 'Tortillas Mirador', unidades: 19, monto: 532, categoria: 'Tortillería' },
-  { insumo: 'Tortillas Sagrado C.', unidades: 5, monto: 135, categoria: 'Tortillería' },
-  { insumo: 'Pan Dulce', unidades: 33, monto: 297, categoria: 'Panadería' },
-  { insumo: 'Frijoles Sta. Amalia', unidades: 5, monto: 100, categoria: 'Frijoles' },
-  { insumo: 'Frijoles Pato', unidades: 4, monto: 80, categoria: 'Frijoles' },
-  { insumo: 'Tamales', unidades: 5, monto: 70, categoria: 'Tortillería' },
-  { insumo: 'Masa', unidades: 3, monto: 42, categoria: 'Tortillería' },
-  { insumo: 'Verdura Don Alberto', unidades: 7, monto: 245, categoria: 'Verduras' },
-  { insumo: 'Agua Real Garrafón', unidades: 15, monto: 255, categoria: 'Bebidas' },
-  { insumo: 'Lala Lácteos', unidades: 24, monto: 672, categoria: 'Lácteos' },
-  { insumo: 'Jamón Tapatía', unidades: 4, monto: 340, categoria: 'Lácteos' }
-];
-
-const ACF_PACF_DATA = [
-  { lag: 'k=1', ACF: 0.4066, PACF: 0.4066 },
-  { lag: 'k=2', ACF: 0.2546, PACF: 0.1070 },
-  { lag: 'k=3', ACF: 0.2215, PACF: 0.1037 },
-  { lag: 'k=4', ACF: 0.1180, PACF: -0.0210 },
-  { lag: 'k=5', ACF: 0.0840, PACF: 0.0150 },
-  { lag: 'k=6', ACF: 0.0666, PACF: 0.0275 },
-  { lag: 'k=7 (Sem)', ACF: 0.1495, PACF: 0.1184 },
-  { lag: 'k=14 (Quin)', ACF: 0.1720, PACF: 0.1340 },
-  { lag: 'k=21', ACF: 0.0891, PACF: 0.0942 }
+const RANGOS_DE_PAGO = [
+  { rango: 'Hasta $120', entregas: 742 },
+  { rango: '$121 a $230', entregas: 318 },
+  { rango: '$231 a $340', entregas: 182 },
+  { rango: '$341 a $450', entregas: 74 },
+  { rango: '$451 a $560', entregas: 134 },
+  { rango: '$561 a $670', entregas: 71 },
+  { rango: 'Más de $670', entregas: 47 }
 ];
 
 const GASTO_POR_DIA_SEMANA = [
-  { dia: 'Lunes', promedio_dia: 2985, bolillo_prom: 729, tortilla_prom: 522 },
-  { dia: 'Martes', promedio_dia: 2540, bolillo_prom: 615, tortilla_prom: 518 },
-  { dia: 'Miércoles', promedio_dia: 2380, bolillo_prom: 510, tortilla_prom: 515 },
-  { dia: 'Jueves', promedio_dia: 2410, bolillo_prom: 518, tortilla_prom: 518 },
-  { dia: 'Viernes', promedio_dia: 2510, bolillo_prom: 622, tortilla_prom: 520 },
-  { dia: 'Sábado', promedio_dia: 2890, bolillo_prom: 655, tortilla_prom: 530 }
+  { dia: 'Lunes', gasto_total: 2985, bolillo: 729, tortilla: 522 },
+  { dia: 'Martes', gasto_total: 2540, bolillo: 615, tortilla: 518 },
+  { dia: 'Miércoles', gasto_total: 2380, bolillo: 510, tortilla: 515 },
+  { dia: 'Jueves', gasto_total: 2410, bolillo: 518, tortilla: 518 },
+  { dia: 'Viernes', gasto_total: 2510, bolillo: 622, tortilla: 520 },
+  { dia: 'Sábado', gasto_total: 2890, bolillo: 655, tortilla: 530 }
+];
+
+const PRONOSTICO_VENTAS_SEMANA = [
+  { dia: 'Sábado', venta_esperada: 6532, rango_min: 5985, rango_max: 7079, gasto_esperado: 2312 },
+  { dia: 'Domingo', venta_esperada: 6280, rango_min: 5733, rango_max: 6827, gasto_esperado: 2586 },
+  { dia: 'Lunes', venta_esperada: 5620, rango_min: 5073, rango_max: 6167, gasto_esperado: 2973 },
+  { dia: 'Martes', venta_esperada: 5585, rango_min: 5038, rango_max: 6132, gasto_esperado: 2454 },
+  { dia: 'Miércoles', venta_esperada: 5710, rango_min: 5163, rango_max: 6257, gasto_esperado: 2435 },
+  { dia: 'Jueves', venta_esperada: 5890, rango_min: 5343, rango_max: 6437, gasto_esperado: 2487 },
+  { dia: 'Viernes', venta_esperada: 6195, rango_min: 5648, rango_max: 6742, gasto_esperado: 2383 }
 ];
 
 export const AbarrotesIQPanel: React.FC = () => {
-  const [modoVista, setModoVista] = useState<'sencillo' | 'tecnico'>('sencillo');
-  const [tabTecnica, setTabTecnica] = useState<'e1' | 'e2' | 'e3'>('e1');
+  const [modoVista, setModoVista] = useState<'simple' | 'profundo'>('simple');
+  const [seccionProfunda, setSeccionProfunda] = useState<'proveedores' | 'dias' | 'planeacion'>('proveedores');
   const [horizonteDias, setHorizonteDias] = useState<number>(14);
 
-  // Estado del simulador / semáforo de pagos a proveedores
+  // Calculadora de pagos a repartidor
   const [insumoPreset, setInsumoPreset] = useState<string>('bolillo');
   const [unidadesSim, setUnidadesSim] = useState<number>(95);
   const [precioSim, setPrecioSim] = useState<number>(7);
-  const [esQuincenaSim, setEsQuincenaSim] = useState<boolean>(true);
-  const [modeloSim, setModeloSim] = useState<string>('Árbol de Decisión CART (depth=4)');
 
   const handleSelectPreset = (key: string) => {
     setInsumoPreset(key);
     const presets: Record<string, { u: number; p: number }> = {
       bolillo: { u: 95, p: 7 },
-      tortillas_mirador: { u: 19, p: 28 },
+      tortillas_mirador: { u: 36, p: 14 },
       pan: { u: 33, p: 9 },
-      tamales: { u: 5, p: 14 },
+      tamal: { u: 5, p: 14 },
       frijoles: { u: 5, p: 20 },
       masa: { u: 3, p: 14 },
-      lala: { u: 24, p: 28 },
+      lala: { u: 24, p: 24 },
       agua_real: { u: 15, p: 17 }
     };
     if (presets[key]) {
@@ -209,145 +130,161 @@ export const AbarrotesIQPanel: React.FC = () => {
   };
 
   const datosPronostico = useMemo(() => {
-    return PRONOSTICO_30_DIAS.slice(0, horizonteDias);
+    return PROYECCION_PROVEEDORES.slice(0, horizonteDias);
   }, [horizonteDias]);
 
   const totalEfectivoHorizonte = useMemo(() => {
-    return datosPronostico.reduce((acc, d) => acc + d.pronostico, 0);
+    return datosPronostico.reduce((acc, d) => acc + d.esperado, 0);
   }, [datosPronostico]);
+
+  // Últimos 30 días registrados para comparativa Ventas vs Gastos
+  const ultimos30Comparativa = useMemo(() => {
+    return DAILY_SALES_VS_EXPENSES.slice(-30).map((d) => ({
+      fecha: d.fecha_mx.slice(0, 5),
+      ventas: d.ventas,
+      gastos: d.gastos,
+      ganancia: d.ganancia_neta
+    }));
+  }, []);
+
+  const resumenGlobal = useMemo(() => {
+    const totalVentas = DAILY_SALES_VS_EXPENSES.reduce((acc, d) => acc + d.ventas, 0);
+    const totalGastos = DAILY_SALES_VS_EXPENSES.reduce((acc, d) => acc + d.gastos, 0);
+    const gananciaTotal = totalVentas - totalGastos;
+    const dias = DAILY_SALES_VS_EXPENSES.length || 1;
+    return {
+      totalVentas,
+      totalGastos,
+      gananciaTotal,
+      promVentaDia: totalVentas / dias,
+      promGastoDia: totalGastos / dias,
+      promGananciaDia: gananciaTotal / dias
+    };
+  }, []);
 
   const montoSimulado = unidadesSim * precioSim;
   const esPagoFuerte = montoSimulado > 300;
-  const probAlerta = esPagoFuerte
-    ? Math.min(99.4, 82 + (montoSimulado - 300) / 15 + (esQuincenaSim ? 3.5 : 0))
-    : Math.max(2.1, (montoSimulado / 300) * 38);
 
   const fmtMXN = (val: number) =>
     `$${val.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   return (
     <div className="space-y-5">
-      {/* Barra Superior de Selección: Vista Sencilla (Dueña) vs. Modo Técnico (Rúbrica E1-E3) */}
+      {/* Encabezado del Control del Negocio: Vista Simple vs Análisis a Fondo */}
       <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-emerald-950 text-white rounded-2xl p-4 sm:p-5 shadow-md border border-emerald-500/20 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
         <div className="flex items-start sm:items-center gap-3">
           <div className="w-11 h-11 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center shrink-0 text-emerald-300">
-            <Brain className="w-6 h-6" />
+            <Store className="w-6 h-6" />
           </div>
           <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg sm:text-xl font-black tracking-tight text-white">
-                AbarrotesIQ · Copiloto de Liquidez y Proveedores
-              </h2>
-              <span className="px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
-                ☁️ AWS S3 clean/ · 1,568 Registros Reales (Libretas #1 y #2)
-              </span>
-            </div>
+            <h2 className="text-lg sm:text-xl font-black tracking-tight text-white">
+              Control de Caja y Proveedores · Abarrotes IQ
+            </h2>
             <p className="text-xs text-slate-300 mt-0.5">
-              Cliente Aliado: <strong className="text-white">Abarrotes &quot;Judith&quot;</strong> · Pronóstico de efectivo en caja y control de compras sin merma
+              Seguimiento práctico de ganancias, pagos a repartidores y planeación de efectivo en mostrador
             </p>
           </div>
         </div>
 
-        {/* Selector de Modo: Vista Sencilla vs Modo Técnico */}
+        {/* Selector: Vista Simple vs Análisis a Fondo */}
         <div className="flex items-center gap-1.5 bg-slate-950/70 p-1.5 rounded-xl border border-slate-700 self-stretch sm:self-auto">
           <button
             type="button"
-            onClick={() => setModoVista('sencillo')}
-            className={`flex-1 sm:flex-initial px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-              modoVista === 'sencillo'
+            onClick={() => setModoVista('simple')}
+            className={`flex-1 sm:flex-initial px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+              modoVista === 'simple'
                 ? 'bg-emerald-500 text-slate-950 shadow-sm'
                 : 'text-slate-300 hover:text-white hover:bg-slate-800'
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Vista Sencilla (Para la Tienda)</span>
+            <span>Vista Simple</span>
           </button>
           <button
             type="button"
-            onClick={() => setModoVista('tecnico')}
-            className={`flex-1 sm:flex-initial px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-              modoVista === 'tecnico'
+            onClick={() => setModoVista('profundo')}
+            className={`flex-1 sm:flex-initial px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+              modoVista === 'profundo'
                 ? 'bg-sky-500 text-slate-950 shadow-sm'
                 : 'text-slate-300 hover:text-white hover:bg-slate-800'
             }`}
           >
-            <Activity className="w-3.5 h-3.5" />
-            <span>🔬 Modo Técnico / Rúbrica (E1 · E2 · E3)</span>
+            <Layers className="w-3.5 h-3.5" />
+            <span>Análisis a Fondo</span>
           </button>
         </div>
       </div>
 
       {/* =====================================================================
-          MODO 1: VISTA SENCILLA PARA LA DUEÑA Y EMPLEADAS (EN 30 SEGUNDOS)
+          VISTA SIMPLE: RESUMEN DIRECTO PARA EL DÍA A DÍA DE LA TIENDA
          ===================================================================== */}
-      {modoVista === 'sencillo' && (
+      {modoVista === 'simple' && (
         <div className="space-y-5">
-          {/* 4 Tarjetas en Lenguaje Directo de Tienda */}
+          {/* 4 Tarjetas Claras */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
             <div className="bg-white p-4 rounded-2xl border-2 border-emerald-500/40 shadow-xs">
               <div className="flex items-center justify-between text-xs font-bold text-emerald-800 mb-1">
-                <span>💵 APARTAR PARA MAÑANA LUNES</span>
+                <span>💵 APARTAR PARA REPARTIDORES</span>
                 <Banknote className="w-4 h-4 text-emerald-600" />
               </div>
               <div className="text-2xl font-black text-slate-900 font-mono">
-                $2,973.15 MXN
+                {fmtMXN(resumenGlobal.promGastoDia)}
               </div>
               <p className="text-[11px] text-slate-600 mt-1">
-                Rango seguro en sobre: <strong>$2,206 a $3,739 MXN</strong> para no quedarte sin cambio.
+                Promedio diario de pagos (en lunes conviene apartar <strong>$2,970 MXN</strong>).
               </p>
             </div>
 
             <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
               <div className="flex items-center justify-between text-xs font-bold text-slate-600 mb-1">
-                <span>🥖 PRODUCTO QUE MÁS EFECTIVO PIDE</span>
+                <span>🥖 PROVEEDOR DE MAYOR GASTO</span>
                 <Award className="w-4 h-4 text-amber-600" />
               </div>
               <div className="text-2xl font-black text-slate-900">
-                Bolillo ($630/día)
+                Bolillo ($624/día)
               </div>
               <p className="text-[11px] text-slate-600 mt-1">
-                Seguido de <strong>Tortillas Mirador ($518/día)</strong> y <strong>Pan ($297/día)</strong>.
+                Seguido de <strong>Tortillas Mirador ($518/día)</strong> y <strong>Pan ($285/día)</strong>.
               </p>
             </div>
 
             <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
               <div className="flex items-center justify-between text-xs font-bold text-slate-600 mb-1">
-                <span>📅 DÍAS MÁS PESADOS EN CAJA</span>
+                <span>📅 DÍAS CON MÁS PAGOS</span>
                 <Calendar className="w-4 h-4 text-rose-600" />
               </div>
               <div className="text-2xl font-black text-slate-900">
                 Lunes y Quincenas
               </div>
               <p className="text-[11px] text-slate-600 mt-1">
-                Los lunes el bolillo sube <strong>+22% ($729 MXN)</strong> y en días 15 y 30 se juntan cobros.
+                Los lunes sube el pedido de pan y en días 15 y 30 se juntan varios proveedores.
               </p>
             </div>
 
             <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
               <div className="flex items-center justify-between text-xs font-bold text-slate-600 mb-1">
-                <span>🧾 TOTAL PAGADO EN LIBRETAS #1 Y #2</span>
-                <FileSpreadsheet className="w-4 h-4 text-sky-600" />
+                <span>📈 GANANCIA LIBRE PROMEDIO</span>
+                <TrendingUp className="w-4 h-4 text-emerald-600" />
               </div>
-              <div className="text-2xl font-black text-slate-900 font-mono">
-                $328,960.25
+              <div className="text-2xl font-black text-emerald-700 font-mono">
+                {fmtMXN(resumenGlobal.promGananciaDia)}
               </div>
               <p className="text-[11px] text-slate-600 mt-1">
-                En <strong>1,568 pagos reales</strong> (Promedio: <strong>$2,696/día</strong> · Ticket: <strong>$209.80</strong>).
+                Lo que queda libre por día tras descontar pagos a proveedores.
               </p>
             </div>
           </div>
 
-          {/* Fila Principal: 1) Cuánto dinero apartar esta semana + 2) Semáforo Calculadora */}
+          {/* Gráfica de Dinero a Separar + Semáforo Calculadora */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            {/* Pronóstico explicado en palabras sencillas */}
             <div className="lg:col-span-7 bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-xs space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
                   <h3 className="text-base font-black text-slate-900">
-                    💵 ¿Cuánto dinero necesitarás para pagar a repartidores?
+                    💵 Efectivo sugerido para pagar a proveedores
                   </h3>
                   <p className="text-xs text-slate-500">
-                    La línea azul es el dinero esperado por día y la sombra celeste es el rango mínimo/máximo seguro (95%).
+                    Dinero estimado por día para recibir mercancía sin tocar el cambio de la caja
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200 shrink-0">
@@ -362,7 +299,7 @@ export const AbarrotesIQPanel: React.FC = () => {
                           : 'text-slate-600 hover:bg-slate-200'
                       }`}
                     >
-                      Próximos {d} días
+                      {d} días
                     </button>
                   ))}
                 </div>
@@ -376,32 +313,28 @@ export const AbarrotesIQPanel: React.FC = () => {
                     <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => `$${v}`} />
                     <Tooltip
                       formatter={(val: number, name: string) => [fmtMXN(val), name]}
-                      labelFormatter={(lbl, payload) => {
-                        const item = payload?.[0]?.payload;
-                        return item ? `${lbl} (${item.dia}${item.quincena ? ' · Quincena' : ''})` : lbl;
-                      }}
                     />
                     <Legend wrapperStyle={{ fontSize: 12 }} />
                     <Area
                       type="monotone"
-                      dataKey="ic_sup"
-                      name="Tope Máximo Seguro (95%)"
+                      dataKey="max_seguro"
+                      name="Colchón máximo recomendado"
                       stroke="none"
                       fill="#bae6fd"
                       fillOpacity={0.55}
                     />
                     <Line
                       type="monotone"
-                      dataKey="pronostico"
-                      name="Efectivo Esperado por Día"
+                      dataKey="esperado"
+                      name="Pago diario esperado"
                       stroke="#0284c7"
                       strokeWidth={3}
                       dot={{ r: 4, fill: '#0284c7' }}
                     />
                     <Line
                       type="monotone"
-                      dataKey="ic_inf"
-                      name="Mínimo Esperado"
+                      dataKey="min_seguro"
+                      name="Mínimo habitual"
                       stroke="#94a3b8"
                       strokeDasharray="4 4"
                       strokeWidth={1.5}
@@ -413,52 +346,52 @@ export const AbarrotesIQPanel: React.FC = () => {
 
               <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-950 flex items-center justify-between">
                 <span>
-                  📌 <strong>Total estimado para los próximos {horizonteDias} días:</strong>
+                  📌 <strong>Total estimado para cubrir {horizonteDias} días de proveedores:</strong>
                 </span>
                 <span className="text-sm font-black font-mono text-sky-900">
-                  {fmtMXN(totalEfectivoHorizonte)} MXN
+                  {fmtMXN(totalEfectivoHorizonte)}
                 </span>
               </div>
             </div>
 
-            {/* Semáforo Calculadora de Pagos a Repartidores */}
+            {/* Calculadora rápida para cuando llega el repartidor */}
             <div className="lg:col-span-5 bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-xs flex flex-col justify-between space-y-4">
               <div>
                 <div className="flex items-center gap-2">
                   <Calculator className="w-5 h-5 text-emerald-600" />
                   <h3 className="text-base font-black text-slate-900">
-                    🚦 Semáforo de Pago a Repartidor
+                    🚦 ¿De dónde le pago al repartidor?
                   </h3>
                 </div>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Elige qué proveedor llegó para saber si debes pagarle del cambio normal o del Sobre de Proveedores.
+                  Calcula rápido la cuenta del proveedor y revisa si conviene pagarla del cajón o del sobre apartado.
                 </p>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="col-span-2">
                   <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    Proveedor / Producto rápido:
+                    Proveedor frecuente:
                   </label>
                   <select
                     value={insumoPreset}
                     onChange={(e) => handleSelectPreset(e.target.value)}
                     className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold bg-slate-50"
                   >
-                    <option value="bolillo">🥖 Bolillo ($7.00 c/u · Lote típico 95 pzas)</option>
-                    <option value="tortillas_mirador">🫓 Tortillas Mirador ($28.00 kg · Lote 19 kg)</option>
-                    <option value="pan">🥐 Pan Dulce / Hacienda ($9.00 c/u · Lote 33 pzas)</option>
-                    <option value="lala">🥛 Lala Lácteos ($28.00 c/u · Lote 24 pzas)</option>
-                    <option value="agua_real">💧 Garrafones Agua Real ($17.00 c/u · 15 garrafones)</option>
-                    <option value="frijoles">🫘 Frijoles Sta. Amalia / Pato ($20.00 bolsa · 5 bolsas)</option>
-                    <option value="tamales">🫔 Tamales ($14.00 c/u · 5 piezas)</option>
-                    <option value="masa">🌽 Masa ($14.00 kg · 3 kg)</option>
+                    <option value="bolillo">🥖 Bolillo ($7.00 costo · 95 piezas)</option>
+                    <option value="tortillas_mirador">🫓 Tortillas Mirador 1/2 kg ($14.00 · 36 piezas)</option>
+                    <option value="pan">🥐 Pan ($9.00 costo · 33 piezas)</option>
+                    <option value="lala">🥛 Lala ($24.00 costo · 24 piezas)</option>
+                    <option value="agua_real">💧 Garrafón Agua Real ($17.00 · 15 garrafones)</option>
+                    <option value="frijoles">🫘 Frijoles en Vaso ($20.00 · 5 vasos)</option>
+                    <option value="tamal">🫔 Tamal ($14.00 · 5 piezas)</option>
+                    <option value="masa">🌽 Masa ($14.00 · 3 kg)</option>
                   </select>
                 </div>
 
                 <div>
                   <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    Cantidad (Unidades / Kg):
+                    Cantidad recibida:
                   </label>
                   <input
                     type="number"
@@ -472,7 +405,7 @@ export const AbarrotesIQPanel: React.FC = () => {
 
                 <div>
                   <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    Precio Unitario (MXN):
+                    Costo por unidad ($):
                   </label>
                   <input
                     type="number"
@@ -485,7 +418,6 @@ export const AbarrotesIQPanel: React.FC = () => {
                 </div>
               </div>
 
-              {/* Resultado del Semáforo */}
               <div
                 className={`p-4 rounded-2xl border-2 transition-all ${
                   esPagoFuerte
@@ -495,7 +427,7 @@ export const AbarrotesIQPanel: React.FC = () => {
               >
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-black uppercase tracking-wide">
-                    {esPagoFuerte ? '🔴 PAGO FUERTE (RIESGO DE DEJAR CAJA SIN CAMBIO)' : '🟢 PAGO NORMAL DE MOSTRADOR'}
+                    {esPagoFuerte ? '🔴 USAR SOBRE DE PROVEEDORES' : '🟢 PAGAR DE LA CAJA CHICA'}
                   </span>
                   <span className="text-lg font-black font-mono">
                     {fmtMXN(montoSimulado)}
@@ -503,41 +435,41 @@ export const AbarrotesIQPanel: React.FC = () => {
                 </div>
                 <p className="text-xs mt-1.5 font-medium">
                   {esPagoFuerte
-                    ? `Supera los $300 MXN (Probabilidad IA: ${probAlerta.toFixed(1)}%). Sácalo del Sobre de Proveedores, NO uses las monedas ni billetes chicos del cajón.`
-                    : `Es menor o igual a $300 MXN. Puedes pagarlo directamente con el efectivo normal de la caja registradora.`}
+                    ? 'Es un cobro mayor a $300. Págalo con el dinero apartado para proveedores para no dejar la caja sin cambio.'
+                    : 'Es un cobro menor o igual a $300. Se puede cubrir sin problema con el efectivo normal del mostrador.'}
                 </p>
               </div>
             </div>
           </div>
 
-          {/* 3 Consejos Prácticos para la Dueña de Abarrotes "Judith" */}
+          {/* Recomendaciones prácticas de tienda */}
           <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-xs space-y-3">
             <h3 className="text-base font-black text-slate-900">
-              💡 3 Consejos Prácticos para Abarrotes &quot;Judith&quot; (Basados en tus 2 Libretas)
+              💡 Recomendaciones prácticas para cuidar el efectivo y evitar merma
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
               <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs space-y-1">
                 <div className="font-black text-emerald-950">
-                  1. Deja cada sábado un &quot;Sobre de Lunes&quot; con $1,900 MXN
+                  1. Apartado especial de sábado para el lunes
                 </div>
                 <p className="text-emerald-900">
-                  Todos los lunes el pago de Bolillo sube a <strong>$729 MXN</strong> y se junta con Tortillas Mirador ($520) y Pan ($350). Apartar ese sobre el sábado en la noche evita que el turno de la mañana se quede sin cambio.
+                  Los lunes el pedido de Bolillo sube alrededor de <strong>$729</strong> y coincide con Tortillas Mirador y Pan. Dejar separados <strong>$1,900</strong> desde el sábado evita empezar la semana sin cambio.
                 </p>
               </div>
               <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs space-y-1">
                 <div className="font-black text-amber-950">
-                  2. Mueve abarrotes empaquetados al jueves antes de quincena
+                  2. Acomodar abarrotes empaquetados antes de quincena
                 </div>
                 <p className="text-amber-900">
-                  Los días <strong>15 y 30</strong> se enciman los pagos de perecederos frescos con Marinela, Kellogg&apos;s, Nutrioli y refrescos. Pide que los empaquetados cobren el jueves previo para liberar el efectivo de la quincena.
+                  En días <strong>15 y 30</strong> se juntan los cobros del producto fresco del día con galletas, cereales y refrescos. Recibir empaquetados un par de días antes mantiene desahogada la caja.
                 </p>
               </div>
               <div className="p-3.5 rounded-xl bg-sky-50 border border-sky-200 text-xs space-y-1">
                 <div className="font-black text-sky-950">
-                  3. Tope de 75 bolillos los miércoles y jueves
+                  3. Ajustar el pedido de Bolillo a mitad de semana
                 </div>
                 <p className="text-sky-900">
-                  Miércoles y jueves la venta de pan baja consistentemente (~$510 MXN). Pega junto a la caja la regla: <strong>Lunes 105 bolillos | Mar/Vie/Sáb 90 bolillos | Mié/Jue máximo 75 bolillos</strong> para que ninguna de las 3 empleadas compre pan de más.
+                  Miércoles y jueves baja el movimiento de pan. Pedir <strong>105 bolillos en lunes</strong>, <strong>90 en martes/viernes/sábado</strong> y <strong>75 en miércoles/jueves</strong> evita que se quede pan duro.
                 </p>
               </div>
             </div>
@@ -546,330 +478,128 @@ export const AbarrotesIQPanel: React.FC = () => {
       )}
 
       {/* =====================================================================
-          MODO 2: EVALUACIÓN TÉCNICA Y RÚBRICA DE INGENIERÍA (E1 · E2 · E3)
+          ANÁLISIS A FONDO: DETALLE COMPLETO EXPLICADO EN PALABRAS CLARAS
          ===================================================================== */}
-      {modoVista === 'tecnico' && (
+      {modoVista === 'profundo' && (
         <div className="space-y-5">
-          {/* Sub-pestañas E1, E2 y E3 */}
+          {/* Pestañas del Análisis a Fondo */}
           <div className="bg-white rounded-2xl p-3 border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => setTabTecnica('e1')}
+                onClick={() => setSeccionProfunda('proveedores')}
                 className={`px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer transition-all ${
-                  tabTecnica === 'e1'
+                  seccionProfunda === 'proveedores'
                     ? 'bg-emerald-600 text-white shadow-xs'
                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 }`}
               >
-                📊 E1 · Limpieza (5 Errores), 6 Gráficas, Sturges y FFT
+                🚚 ¿En qué proveedores se va más dinero?
               </button>
               <button
                 type="button"
-                onClick={() => setTabTecnica('e2')}
+                onClick={() => setSeccionProfunda('dias')}
                 className={`px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer transition-all ${
-                  tabTecnica === 'e2'
+                  seccionProfunda === 'dias'
                     ? 'bg-sky-600 text-white shadow-xs'
                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 }`}
               >
-                📐 E2 · Series de Tiempo (ADF, ACF/PACF) y Regresión OLS NumPy vs. sklearn
+                📅 Ventas vs. Gastos por Día
               </button>
               <button
                 type="button"
-                onClick={() => setTabTecnica('e3')}
+                onClick={() => setSeccionProfunda('planeacion')}
                 className={`px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer transition-all ${
-                  tabTecnica === 'e3'
+                  seccionProfunda === 'planeacion'
                     ? 'bg-violet-600 text-white shadow-xs'
                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 }`}
               >
-                🤖 E3 · SARIMA (Banda 95% + AIC) y 4 Clasificadores (Matrices de Confusión)
+                📋 Guía de Compras y Reserva en Caja
               </button>
             </div>
-            <span className="text-[11px] font-mono text-slate-500 px-2">
-              Dataset: s3://abarrotesiq-datalake-judith/clean/gastos_abarrotes_clean.csv
-            </span>
           </div>
 
-          {/* -----------------------------------------------------------------
-              PESTAÑA TÉCNICA E1: LIMPIEZA, 6 GRÁFICAS, STURGES Y FFT
-             ----------------------------------------------------------------- */}
-          {tabTecnica === 'e1' && (
+          {/* SECCIÓN 1: PROVEEDORES Y TAMAÑO DE PAGOS */}
+          {seccionProfunda === 'proveedores' && (
             <div className="space-y-5">
-              {/* Auditoría de Limpieza de los 5 Tipos de Error (Unidad 1) */}
-              <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-black text-slate-900">
-                    🧹 Auditoría Automatizada de Preprocesamiento (raw/ 1,583 → clean/ 1,568 registros · 164 correcciones)
-                  </h3>
-                  <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
-                    0 Nulos · 82 Proveedores Homologados
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-center">
-                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-                    <div className="text-[11px] font-bold text-slate-500">1. Duplicados</div>
-                    <div className="text-lg font-black text-slate-900 font-mono">15</div>
-                    <div className="text-[10px] text-slate-500">drop_duplicates()</div>
-                  </div>
-                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-                    <div className="text-[11px] font-bold text-slate-500">2. Faltantes (NaN)</div>
-                    <div className="text-lg font-black text-slate-900 font-mono">18 (+1 col)</div>
-                    <div className="text-[10px] text-slate-500">Mediana por producto</div>
-                  </div>
-                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-                    <div className="text-[11px] font-bold text-slate-500">3. Tipos y Sinónimos</div>
-                    <div className="text-lg font-black text-slate-900 font-mono">106</div>
-                    <div className="text-[10px] text-slate-500">36 variantes (tomales→tamales)</div>
-                  </div>
-                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-                    <div className="text-[11px] font-bold text-slate-500">4. Errores Lógicos</div>
-                    <div className="text-lg font-black text-slate-900 font-mono">14</div>
-                    <div className="text-[10px] text-slate-500">Montos/Unid. &lt; 0 (|x|)</div>
-                  </div>
-                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-                    <div className="text-[11px] font-bold text-slate-500">5. Atípicos (IQR)</div>
-                    <div className="text-lg font-black text-slate-900 font-mono">11</div>
-                    <div className="text-[10px] text-slate-500">Q3 + 3·IQR / 9990</div>
-                  </div>
-                  <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
-                    <div className="text-[11px] font-bold text-emerald-800">Registros Limpios</div>
-                    <div className="text-lg font-black text-emerald-900 font-mono">1,568</div>
-                    <div className="text-[10px] text-emerald-700">122 días operativos</div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Las 6 Visualizaciones Obligatorias de E1 */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                {/* Gráfica 1: Líneas */}
-                <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-2">
-                  <h4 className="text-xs font-black text-slate-900">
-                    1. [Líneas] Los días de quincena e inicios de semana exigen 14.8% más efectivo en caja que un día normal
+                {/* Principales proveedores */}
+                <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-xs space-y-2">
+                  <h4 className="text-sm font-black text-slate-900">
+                    Los 10 productos y proveedores que más dinero requieren
                   </h4>
-                  <div className="h-56">
+                  <p className="text-xs text-slate-500">
+                    Casi tres cuartas partes de todos los pagos de la tienda se concentran en estos 10 surtidores
+                  </p>
+                  <div className="h-64">
                     <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={SERIE_DIARIA_MUESTRA}>
+                      <BarChart data={PRINCIPALES_PROVEEDORES} layout="vertical" margin={{ left: 25, right: 15 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                        <XAxis dataKey="fecha" tick={{ fontSize: 10 }} />
-                        <YAxis tick={{ fontSize: 10 }} />
-                        <Tooltip />
-                        <Legend wrapperStyle={{ fontSize: 11 }} />
-                        <Line type="monotone" dataKey="real" name="Gasto Diario (MXN)" stroke="#60a5fa" strokeWidth={1.8} />
-                        <Line type="monotone" dataKey="tendencia_ma7" name="Media Móvil 7 Días" stroke="#1d4ed8" strokeWidth={2.8} dot={false} />
-                      </LineChart>
+                        <XAxis type="number" tick={{ fontSize: 10 }} tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`} />
+                        <YAxis type="category" dataKey="insumo" tick={{ fontSize: 11, fontWeight: 600 }} width={120} />
+                        <Tooltip formatter={(v: number) => [fmtMXN(v), 'Total pagado']} />
+                        <Bar dataKey="monto" name="Total pagado" fill="#059669" radius={[0, 6, 6, 0]} />
+                      </BarChart>
                     </ResponsiveContainer>
                   </div>
                 </div>
 
-                {/* Gráfica 2: Histograma con Regla de Sturges */}
-                <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-2">
-                  <h4 className="text-xs font-black text-slate-900">
-                    2. [Histograma · Regla de Sturges k=12 bins] El 75% de los pagos son ≤ $300 MXN, con sesgo positivo (1.32)
+                {/* Tamaño habitual de los cobros */}
+                <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-xs space-y-2">
+                  <h4 className="text-sm font-black text-slate-900">
+                    ¿De qué tamaño son normalmente las notas de los repartidores?
                   </h4>
-                  <p className="text-[11px] text-slate-500">
-                    k = ⌈1 + 3.322·log₁₀(1568)⌉ = 12 bins · Media = $209.80 &gt; Mediana = $135.00 &gt; Moda = $42.00 MXN
+                  <p className="text-xs text-slate-500">
+                    La mayoría de las visitas son pagos chicos (menores a $230), pero las notas mayores a $450 son las que vacían el cajón
                   </p>
-                  <div className="h-52">
+                  <div className="h-64">
                     <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={HISTOGRAMA_STURGES_12}>
+                      <BarChart data={RANGOS_DE_PAGO}>
                         <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                         <XAxis dataKey="rango" tick={{ fontSize: 10 }} />
                         <YAxis tick={{ fontSize: 10 }} />
-                        <Tooltip />
-                        <Bar dataKey="frecuencia" name="Entregas registradas" fill="#10b981" radius={[4, 4, 0, 0]} />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-                </div>
-
-                {/* Gráfica 3: Tabla Cruzada / Comparativa por Día (Efecto Lunes) */}
-                <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-2">
-                  <h4 className="text-xs font-black text-slate-900">
-                    3. [Tabla Cruzada / Calor] Los lunes el Bolillo sube a $729 MXN (+22%), mientras Tortillas Mirador es constante
-                  </h4>
-                  <div className="h-56">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={GASTO_POR_DIA_SEMANA}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                        <XAxis dataKey="dia" tick={{ fontSize: 10 }} />
-                        <YAxis tick={{ fontSize: 10 }} />
-                        <Tooltip />
-                        <Legend wrapperStyle={{ fontSize: 11 }} />
-                        <Bar dataKey="bolillo_prom" name="Bolillo Prom. (MXN)" fill="#f59e0b" radius={[4, 4, 0, 0]} />
-                        <Bar dataKey="tortilla_prom" name="Tortillas Mirador Prom. (MXN)" fill="#2563eb" radius={[4, 4, 0, 0]} />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-                </div>
-
-                {/* Gráfica 4: Dispersión Unidades vs Monto */}
-                <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-2">
-                  <h4 className="text-xs font-black text-slate-900">
-                    4. [Dispersión] El volumen de unidades explica el monto pagado (Pearson r = 0.80, Spearman ρ = 0.78)
-                  </h4>
-                  <div className="h-56">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <ScatterChart margin={{ top: 10, right: 15, bottom: 5, left: 0 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                        <XAxis type="number" dataKey="unidades" name="Unidades" tick={{ fontSize: 10 }} />
-                        <YAxis type="number" dataKey="monto" name="Monto (MXN)" tick={{ fontSize: 10 }} />
-                        <Tooltip cursor={{ strokeDasharray: '3 3' }} />
-                        <Scatter name="Insumos Abarrotes Judith" data={DISPERSION_MUESTRA} fill="#7c3aed" />
-                      </ScatterChart>
-                    </ResponsiveContainer>
-                  </div>
-                </div>
-
-                {/* Gráfica 5: Análisis Espectral FFT */}
-                <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-2">
-                  <h4 className="text-xs font-black text-slate-900">
-                    5. [Análisis Espectral FFT] La Transformada de Fourier confirma el ciclo semanal (T=7.0d) y quincenal (T=15.5d)
-                  </h4>
-                  <p className="text-[11px] text-slate-500">
-                    Conversión Tiempo → Frecuencia: T = 1/f · Pico 1: f₁ = 0.1429 d⁻¹ (7.0 días) · Pico 2: f₂ = 0.0645 d⁻¹ (15.5 días)
-                  </p>
-                  <div className="h-52">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={FFT_PERIODOGRAMA}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                        <XAxis dataKey="periodo_dias" tick={{ fontSize: 10 }} />
-                        <YAxis tick={{ fontSize: 10 }} />
-                        <Tooltip />
-                        <Bar dataKey="potencia" name="Potencia Espectral |X(f)|²" fill="#8b5cf6" radius={[4, 4, 0, 0]} />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-                </div>
-
-                {/* Gráfica 6: Barras Horizontales Pareto */}
-                <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-2">
-                  <h4 className="text-xs font-black text-slate-900">
-                    6. [Barras · Pareto] Solo 10 proveedores concentran el 73.6% ($242,119 MXN) de todo el flujo de efectivo
-                  </h4>
-                  <div className="h-56">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={TOP10_PARETO} layout="vertical" margin={{ left: 30, right: 15 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                        <XAxis type="number" tick={{ fontSize: 10 }} />
-                        <YAxis type="category" dataKey="insumo" tick={{ fontSize: 10 }} width={110} />
-                        <Tooltip formatter={(v: number) => fmtMXN(v)} />
-                        <Bar dataKey="monto" name="Gasto Acumulado (MXN)" fill="#0284c7" radius={[0, 4, 4, 0]} />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* -----------------------------------------------------------------
-              PESTAÑA TÉCNICA E2: SERIES DE TIEMPO, ADF, ACF/PACF Y REGRESIÓN OLS
-             ----------------------------------------------------------------- */}
-          {tabTecnica === 'e2' && (
-            <div className="space-y-5">
-              {/* Métricas de Regresión OLS NumPy vs scikit-learn y Prueba ADF */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                <div className="bg-white p-3.5 rounded-2xl border border-slate-200">
-                  <div className="text-[11px] font-bold text-slate-500">Ecuación Normal NumPy</div>
-                  <div className="text-base font-black text-slate-900 font-mono">R² = 0.8591</div>
-                  <div className="text-[10px] text-emerald-700 font-semibold">β = (XᵀX)⁻¹Xᵀy</div>
-                </div>
-                <div className="bg-white p-3.5 rounded-2xl border border-slate-200">
-                  <div className="text-[11px] font-bold text-slate-500">Diff |β_NumPy - β_sklearn|</div>
-                  <div className="text-base font-black text-emerald-700 font-mono">0.00e+00</div>
-                  <div className="text-[10px] text-slate-500">Coincidencia exacta</div>
-                </div>
-                <div className="bg-white p-3.5 rounded-2xl border border-slate-200">
-                  <div className="text-[11px] font-bold text-slate-500">RMSE / MAE Diario</div>
-                  <div className="text-base font-black text-slate-900 font-mono">$318.59 / $229.12</div>
-                  <div className="text-[10px] text-slate-500">MSE = 101,499.57</div>
-                </div>
-                <div className="bg-white p-3.5 rounded-2xl border border-slate-200">
-                  <div className="text-[11px] font-bold text-slate-500">Media de Residuos</div>
-                  <div className="text-base font-black text-slate-900 font-mono">-1.45e-12 ≈ 0</div>
-                  <div className="text-[10px] text-slate-500">Estimador insesgado</div>
-                </div>
-                <div className="bg-white p-3.5 rounded-2xl border border-emerald-200 bg-emerald-50/40">
-                  <div className="text-[11px] font-bold text-emerald-800">Prueba Dickey-Fuller (ADF)</div>
-                  <div className="text-base font-black text-emerald-900 font-mono">τ = -6.1417</div>
-                  <div className="text-[10px] text-emerald-700">p = 0.0005 &lt; 0.05 (Estacionaria)</div>
-                </div>
-                <div className="bg-white p-3.5 rounded-2xl border border-slate-200">
-                  <div className="text-[11px] font-bold text-slate-500">Rezagos Clave ACF/PACF</div>
-                  <div className="text-base font-black text-slate-900 font-mono">k=1 (0.41) · k=7</div>
-                  <div className="text-[10px] text-slate-500">Memoria AR(1) y semanal</div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                {/* Regresión OLS y Línea de Tendencia */}
-                <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-2">
-                  <h4 className="text-xs font-black text-slate-900">
-                    Regresión Lineal por Mínimos Cuadrados: Observado vs. Predictor NumPy ((XᵀX)⁻¹Xᵀy) y Tendencia OLS
-                  </h4>
-                  <div className="h-56">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={SERIE_DIARIA_MUESTRA}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                        <XAxis dataKey="fecha" tick={{ fontSize: 10 }} />
-                        <YAxis tick={{ fontSize: 10 }} />
-                        <Tooltip />
-                        <Legend wrapperStyle={{ fontSize: 11 }} />
-                        <Line type="monotone" dataKey="real" name="Observado Y(t)" stroke="#94a3b8" strokeWidth={1.5} />
-                        <Line type="monotone" dataKey="ols_pred" name="Predictor OLS NumPy / sklearn (R²=0.86)" stroke="#2563eb" strokeWidth={2.4} />
-                        <Line type="monotone" dataKey="ols_tendencia" name="Recta Tendencia β₀ + β₁·t" stroke="#dc2626" strokeDasharray="5 5" strokeWidth={2} dot={false} />
-                      </LineChart>
-                    </ResponsiveContainer>
-                  </div>
-                </div>
-
-                {/* Gráfica de ACF y PACF */}
-                <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-2">
-                  <h4 className="text-xs font-black text-slate-900">
-                    Funciones de Autocorrelación (ACF) y Autocorrelación Parcial (PACF) · Banda IC 95% (±0.165)
-                  </h4>
-                  <div className="h-56">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={ACF_PACF_DATA}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                        <XAxis dataKey="lag" tick={{ fontSize: 10 }} />
-                        <YAxis domain={[-0.2, 0.5]} tick={{ fontSize: 10 }} />
-                        <Tooltip />
-                        <Legend wrapperStyle={{ fontSize: 11 }} />
-                        <ReferenceLine y={0.165} stroke="#ef4444" strokeDasharray="3 3" />
-                        <ReferenceLine y={-0.165} stroke="#ef4444" strokeDasharray="3 3" />
-                        <Bar dataKey="ACF" name="ACF r(k)" fill="#2563eb" radius={[4, 4, 0, 0]} />
-                        <Bar dataKey="PACF" name="PACF φ_kk" fill="#10b981" radius={[4, 4, 0, 0]} />
+                        <Tooltip formatter={(v: number) => [`${v} visitas`, 'Cantidad de cobros']} />
+                        <Bar dataKey="entregas" name="Visitas de proveedor" fill="#0284c7" radius={[6, 6, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
                 </div>
               </div>
 
-              {/* Tabla Comparativa de Coeficientes Beta NumPy vs scikit-learn */}
-              <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs">
-                <h4 className="text-xs font-black text-slate-900 mb-2">
-                  Tabla Comparativa de Parámetros Estimados: Implementación Propia con NumPy vs. scikit-learn (LinearRegression)
+              {/* Tabla clara de proveedores frecuentes */}
+              <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-xs">
+                <h4 className="text-sm font-black text-slate-900 mb-3">
+                  Detalle de visitas y pago promedio de los principales proveedores
                 </h4>
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs text-left border-collapse">
                     <thead>
-                      <tr className="bg-slate-100 text-slate-700 border-b border-slate-200">
-                        <th className="p-2">Parámetro / Variable</th>
-                        <th className="p-2 font-mono">β Ecuación Normal NumPy ((XᵀX)⁻¹Xᵀy)</th>
-                        <th className="p-2 font-mono">β scikit-learn (LinearRegression)</th>
-                        <th className="p-2 font-mono">Diferencia Absoluta</th>
+                      <tr className="bg-slate-50 text-slate-600 border-b border-slate-200 font-bold uppercase text-[11px]">
+                        <th className="p-2.5">Proveedor / Mercancía</th>
+                        <th className="p-2.5 text-center">Visitas registradas</th>
+                        <th className="p-2.5 text-right">Pago promedio por visita</th>
+                        <th className="p-2.5 text-right">Total acumulado</th>
+                        <th className="p-2.5 text-right">Peso en el gasto</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200 font-mono text-[11px]">
-                      <tr><td className="p-2 font-sans font-semibold">β₀ (Intercepto)</td><td className="p-2">-567.653096</td><td className="p-2">-567.653096</td><td className="p-2 text-emerald-700">0.000000e+00</td></tr>
-                      <tr><td className="p-2 font-sans font-semibold">β₁ (Tiempo t)</td><td className="p-2">-0.088683</td><td className="p-2">-0.088683</td><td className="p-2 text-emerald-700">0.000000e+00</td></tr>
-                      <tr><td className="p-2 font-sans font-semibold">β₂ (Número de entregas del día)</td><td className="p-2">+137.038727</td><td className="p-2">+137.038727</td><td className="p-2 text-emerald-700">0.000000e+00</td></tr>
-                      <tr><td className="p-2 font-sans font-semibold">β₃ (Unidades totales del día)</td><td className="p-2">+8.390206</td><td className="p-2">+8.390206</td><td className="p-2 text-emerald-700">0.000000e+00</td></tr>
-                      <tr><td className="p-2 font-sans font-semibold">β₄ (Indicador Lunes)</td><td className="p-2">-129.551503</td><td className="p-2">-129.551503</td><td className="p-2 text-emerald-700">0.000000e+00</td></tr>
-                      <tr><td className="p-2 font-sans font-semibold">β₅ (Indicador Quincena)</td><td className="p-2">-111.822873</td><td className="p-2">-111.822873</td><td className="p-2 text-emerald-700">0.000000e+00</td></tr>
+                    <tbody className="divide-y divide-slate-100">
+                      {PRINCIPALES_PROVEEDORES.map((p) => (
+                        <tr key={p.insumo} className="hover:bg-slate-50/80">
+                          <td className="p-2.5 font-bold text-slate-900">{p.insumo}</td>
+                          <td className="p-2.5 text-center font-mono text-slate-600">{p.entregas}</td>
+                          <td className="p-2.5 text-right font-mono font-semibold text-slate-800">
+                            {fmtMXN(p.promedio_pago)}
+                          </td>
+                          <td className="p-2.5 text-right font-mono font-bold text-rose-600">
+                            {fmtMXN(p.monto)}
+                          </td>
+                          <td className="p-2.5 text-right font-mono font-bold text-emerald-700">
+                            {p.porcentaje}
+                          </td>
+                        </tr>
+                      ))}
                     </tbody>
                   </table>
                 </div>
@@ -877,168 +607,225 @@ export const AbarrotesIQPanel: React.FC = () => {
             </div>
           )}
 
-          {/* -----------------------------------------------------------------
-              PESTAÑA TÉCNICA E3: SARIMA (AIC + BANDA 95%) Y 4 CLASIFICADORES
-             ----------------------------------------------------------------- */}
-          {tabTecnica === 'e3' && (
+          {/* SECCIÓN 2: VENTAS VS GASTOS Y COMPORTAMIENTO POR DÍA */}
+          {seccionProfunda === 'dias' && (
             <div className="space-y-5">
-              {/* Tabla Comparativa de los 4 Clasificadores de la Unidad 3 (Partición 80/20 + 5-Fold CV) */}
-              <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-black text-slate-900">
-                      🏆 Tabla Comparativa de los 4 Clasificadores de la Unidad 3 (Partición 80/20 + StandardScaler + OneHotEncoder + 5-Fold CV)
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      Variable objetivo: <code className="font-mono">alerta_gasto_alto</code> (1 si monto_gasto &gt; Q₃ = $300 MXN). En Abarrotes &quot;Judith&quot; priorizamos <strong>Recall</strong> para evitar Falsos Negativos (quedarse sin efectivo frente al repartidor).
-                    </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+                  <span className="text-xs font-bold text-slate-500 block">VENTA DIARIA PROMEDIO</span>
+                  <span className="text-2xl font-black font-mono text-emerald-700 mt-1 block">
+                    {fmtMXN(resumenGlobal.promVentaDia)}
+                  </span>
+                  <span className="text-[11px] text-slate-500">Ingresos de clientes en mostrador</span>
+                </div>
+                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+                  <span className="text-xs font-bold text-slate-500 block">PAGO DIARIO A PROVEEDORES</span>
+                  <span className="text-2xl font-black font-mono text-rose-600 mt-1 block">
+                    -{fmtMXN(resumenGlobal.promGastoDia)}
+                  </span>
+                  <span className="text-[11px] text-slate-500">Surtido de mercancía del día</span>
+                </div>
+                <div className="bg-white p-4 rounded-2xl border border-emerald-200 bg-emerald-50/40 shadow-xs">
+                  <span className="text-xs font-bold text-emerald-800 block">UTILIDAD LIBRE POR DÍA</span>
+                  <span className="text-2xl font-black font-mono text-emerald-900 mt-1 block">
+                    {fmtMXN(resumenGlobal.promGananciaDia)}
+                  </span>
+                  <span className="text-[11px] text-emerald-800">Diferencia libre a favor del negocio</span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                {/* Comparativa Ventas vs Gastos */}
+                <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-xs space-y-2">
+                  <h4 className="text-sm font-black text-slate-900">
+                    Comparativa diaria: Ventas de mostrador contra Pagos a proveedores
+                  </h4>
+                  <p className="text-xs text-slate-500">
+                    Últimos 30 días registrados: fines de semana suben las ventas mientras los gastos se mantienen controlados
+                  </p>
+                  <div className="h-64">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart data={ultimos30Comparativa}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                        <XAxis dataKey="fecha" tick={{ fontSize: 10 }} />
+                        <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => `$${v}`} />
+                        <Tooltip formatter={(v: number, name: string) => [fmtMXN(v), name]} />
+                        <Legend wrapperStyle={{ fontSize: 11 }} />
+                        <Line type="monotone" dataKey="ventas" name="Ventas del día" stroke="#059669" strokeWidth={2.5} dot={false} />
+                        <Line type="monotone" dataKey="gastos" name="Pagos a proveedores" stroke="#e11d48" strokeWidth={2} dot={false} />
+                      </LineChart>
+                    </ResponsiveContainer>
                   </div>
                 </div>
+
+                {/* Gasto por día de la semana */}
+                <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-xs space-y-2">
+                  <h4 className="text-sm font-black text-slate-900">
+                    ¿Qué días de la semana exigen más efectivo para Bolillo y Tortilla?
+                  </h4>
+                  <p className="text-xs text-slate-500">
+                    La tortilla se mantiene estable toda la semana, pero el bolillo sube fuerte cada lunes y sábado
+                  </p>
+                  <div className="h-64">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={GASTO_POR_DIA_SEMANA}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                        <XAxis dataKey="dia" tick={{ fontSize: 11 }} />
+                        <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => `$${v}`} />
+                        <Tooltip formatter={(v: number, name: string) => [fmtMXN(v), name]} />
+                        <Legend wrapperStyle={{ fontSize: 11 }} />
+                        <Bar dataKey="bolillo" name="Gasto en Bolillo" fill="#f59e0b" radius={[4, 4, 0, 0]} />
+                        <Bar dataKey="tortilla" name="Gasto en Tortillas Mirador" fill="#2563eb" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* SECCIÓN 3: PLANEACIÓN Y GUÍA PRÁCTICA DE COMPRAS */}
+          {seccionProfunda === 'planeacion' && (
+            <div className="space-y-5">
+              {/* Pronóstico práctico de ventas vs pagos próximos 7 días + Semáforo semanal de caja */}
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <div className="lg:col-span-2 bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-xs space-y-3">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2">
+                      <TrendingUp className="w-5 h-5 text-emerald-600" />
+                      <h4 className="text-sm font-black text-slate-900">
+                        Ventas esperadas vs. pagos a repartidores (Próximos 7 días)
+                      </h4>
+                    </div>
+                    <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      Ganancia libre estimada: ~{fmtMXN(24185)} / semana
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500">
+                    Compara cuánto efectivo se espera vender cada día frente a lo que pedirán los repartidores para anticipar tus días fuertes.
+                  </p>
+                  <div className="h-56 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <ComposedChart data={PRONOSTICO_VENTAS_SEMANA}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                        <XAxis dataKey="dia" tick={{ fontSize: 11 }} />
+                        <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => `$${v}`} />
+                        <Tooltip formatter={(v: number, name: string) => [fmtMXN(v), name]} />
+                        <Legend wrapperStyle={{ fontSize: 11 }} />
+                        <Bar dataKey="venta_esperada" name="Venta esperada en caja" fill="#10b981" radius={[5, 5, 0, 0]} />
+                        <Line type="monotone" dataKey="gasto_esperado" name="Pagos a proveedores" stroke="#e11d48" strokeWidth={2.5} dot={{ r: 4 }} />
+                      </ComposedChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-xs flex flex-col justify-between space-y-3">
+                  <div>
+                    <div className="flex items-center gap-2 mb-1.5">
+                      <Calendar className="w-5 h-5 text-amber-600" />
+                      <h4 className="text-sm font-black text-slate-900">
+                        Comportamiento habitual del cajón
+                      </h4>
+                    </div>
+                    <p className="text-xs text-slate-500 leading-relaxed">
+                      De cada 7 días de trabajo en la tienda, así se reparte normalmente la carga de pagos frente a las ventas:
+                    </p>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                      <div className="flex items-center justify-between text-xs font-extrabold text-emerald-900">
+                        <span>🟢 Caja holgada</span>
+                        <span>~35% de los días</span>
+                      </div>
+                      <p className="text-[11px] text-emerald-800 mt-0.5">
+                        Los pagos a proveedores usan menos del 40% de la venta del día (viernes y fines de semana).
+                      </p>
+                    </div>
+
+                    <div className="p-3 rounded-xl bg-sky-50 border border-sky-200">
+                      <div className="flex items-center justify-between text-xs font-extrabold text-sky-900">
+                        <span>🔵 Flujo moderado</span>
+                        <span>~38% de los días</span>
+                      </div>
+                      <p className="text-[11px] text-sky-800 mt-0.5">
+                        Pagos equilibrados entre el 40% y 50% de la venta diaria (martes a jueves).
+                      </p>
+                    </div>
+
+                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200">
+                      <div className="flex items-center justify-between text-xs font-extrabold text-amber-900">
+                        <span>🟠 Días de cuidar cambio</span>
+                        <span>~27% (2 días/sem)</span>
+                      </div>
+                      <p className="text-[11px] text-amber-800 mt-0.5">
+                        Más de la mitad de la venta se va en resurtido (lunes y quincenas). Conviene tener listo el sobre apartado.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-xs space-y-3">
+                <div className="flex items-center gap-2">
+                  <Receipt className="w-5 h-5 text-emerald-600" />
+                  <h4 className="text-sm font-black text-slate-900">
+                    Tabla rápida de pedidos sugeridos por día de la semana
+                  </h4>
+                </div>
+                <p className="text-xs text-slate-500">
+                  Guía sencilla para ambos turnos en mostrador para pedir lo justo, tener siempre producto fresco y cuidar el efectivo.
+                </p>
 
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs text-left border-collapse">
                     <thead>
-                      <tr className="bg-slate-100 text-slate-700 border-b border-slate-200">
-                        <th className="p-2.5">Modelo Clasificador (Unidad 3.5)</th>
-                        <th className="p-2.5">Accuracy</th>
-                        <th className="p-2.5">Precision</th>
-                        <th className="p-2.5">Recall (Sensibilidad)</th>
-                        <th className="p-2.5">F1-Score</th>
-                        <th className="p-2.5">ROC-AUC</th>
-                        <th className="p-2.5">5-Fold CV F1 (±σ)</th>
-                        <th className="p-2.5">Matriz [TN, FP | FN, TP]</th>
+                      <tr className="bg-slate-50 text-slate-700 border-b border-slate-200 font-bold uppercase text-[11px]">
+                        <th className="p-3">Día de la semana</th>
+                        <th className="p-3">Efectivo sugerido en sobre</th>
+                        <th className="p-3">Pedido sugerido de Bolillo</th>
+                        <th className="p-3">Tortillas Mirador (1/2 kg)</th>
+                        <th className="p-3">Recomendación para el turno</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200 font-mono text-[11px]">
-                      <tr className="bg-emerald-50/70 font-bold text-emerald-950">
-                        <td className="p-2.5 font-sans">🏆 1. Árbol de Decisión (CART, max_depth=4)</td>
-                        <td className="p-2.5">99.36%</td>
-                        <td className="p-2.5">98.72%</td>
-                        <td className="p-2.5 text-emerald-700">98.72% (FN=1)</td>
-                        <td className="p-2.5">98.72%</td>
-                        <td className="p-2.5">0.9926</td>
-                        <td className="p-2.5">0.9499 ± 0.0118</td>
-                        <td className="p-2.5">[235, 1 | 1, 77]</td>
+                    <tbody className="divide-y divide-slate-100">
+                      <tr>
+                        <td className="p-3 font-black text-slate-900">Lunes</td>
+                        <td className="p-3 font-mono font-bold text-rose-600">$2,950 – $3,300</td>
+                        <td className="p-3 font-semibold">100 a 105 piezas</td>
+                        <td className="p-3 font-semibold">36 a 40 piezas</td>
+                        <td className="p-3 text-slate-600">Día de mayor recarga; usar el sobre apartado desde el sábado.</td>
                       </tr>
                       <tr>
-                        <td className="p-2.5 font-sans font-semibold">🥈 2. SVM (Kernel RBF, C=2.0)</td>
-                        <td className="p-2.5">94.59%</td>
-                        <td className="p-2.5">94.20%</td>
-                        <td className="p-2.5">83.33%</td>
-                        <td className="p-2.5">88.44%</td>
-                        <td className="p-2.5">0.9873</td>
-                        <td className="p-2.5">0.8966 ± 0.0300</td>
-                        <td className="p-2.5">[232, 4 | 13, 65]</td>
+                        <td className="p-3 font-black text-slate-900">Martes</td>
+                        <td className="p-3 font-mono font-bold text-slate-800">$2,450 – $2,700</td>
+                        <td className="p-3 font-semibold">85 a 90 piezas</td>
+                        <td className="p-3 font-semibold">36 piezas</td>
+                        <td className="p-3 text-slate-600">Flujo estable; revisar faltantes de lácteos y cremería.</td>
                       </tr>
                       <tr>
-                        <td className="p-2.5 font-sans font-semibold">🥉 3. KNN (k=7 Vecinos, Distancia)</td>
-                        <td className="p-2.5">86.94%</td>
-                        <td className="p-2.5">83.64%</td>
-                        <td className="p-2.5">58.97%</td>
-                        <td className="p-2.5">69.17%</td>
-                        <td className="p-2.5">0.9000</td>
-                        <td className="p-2.5">0.6045 ± 0.1156</td>
-                        <td className="p-2.5">[227, 9 | 32, 46]</td>
+                        <td className="p-3 font-black text-slate-900">Miércoles y Jueves</td>
+                        <td className="p-3 font-mono font-bold text-emerald-700">$2,300 – $2,500</td>
+                        <td className="p-3 font-semibold">Máximo 75 piezas</td>
+                        <td className="p-3 font-semibold">34 a 36 piezas</td>
+                        <td className="p-3 text-slate-600">Días más tranquilos; ideal para recibir abarrotes de anaquel.</td>
                       </tr>
                       <tr>
-                        <td className="p-2.5 font-sans font-semibold">4. Naive Bayes (GaussianNB)</td>
-                        <td className="p-2.5">82.48%</td>
-                        <td className="p-2.5">62.37%</td>
-                        <td className="p-2.5">74.36%</td>
-                        <td className="p-2.5">67.84%</td>
-                        <td className="p-2.5">0.8923</td>
-                        <td className="p-2.5">0.6841 ± 0.0323</td>
-                        <td className="p-2.5">[201, 35 | 20, 58]</td>
+                        <td className="p-3 font-black text-slate-900">Viernes</td>
+                        <td className="p-3 font-mono font-bold text-slate-800">$2,500 – $2,800</td>
+                        <td className="p-3 font-semibold">90 piezas</td>
+                        <td className="p-3 font-semibold">38 piezas</td>
+                        <td className="p-3 text-slate-600">Preparar refrescos fríos, hielo y botanas para el fin de semana.</td>
+                      </tr>
+                      <tr>
+                        <td className="p-3 font-black text-slate-900">Sábado y Domingo</td>
+                        <td className="p-3 font-mono font-bold text-amber-700">$2,600 – $3,100</td>
+                        <td className="p-3 font-semibold">90 a 95 piezas</td>
+                        <td className="p-3 font-semibold">38 a 40 piezas</td>
+                        <td className="p-3 text-slate-600">Mayor venta a clientes; al corte del sábado apartar el sobre del lunes.</td>
                       </tr>
                     </tbody>
                   </table>
-                </div>
-              </div>
-
-              {/* Selección de Modelo ARIMA / SARIMA por AIC y Prueba de Carga Locust (50 usuarios) */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-2">
-                  <h4 className="text-xs font-black text-slate-900">
-                    Selección de Hiperparámetros ARIMA / SARIMA por Criterio de Akaike (AIC) y BIC
-                  </h4>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-xs text-left border-collapse">
-                      <thead>
-                        <tr className="bg-slate-100 text-slate-700 border-b border-slate-200">
-                          <th className="p-2">Modelo Candidato</th>
-                          <th className="p-2">AIC</th>
-                          <th className="p-2">BIC</th>
-                          <th className="p-2">RMSE (MXN)</th>
-                          <th className="p-2">MAE (MXN)</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-200 font-mono text-[11px]">
-                        <tr className="bg-sky-50 font-bold text-sky-950">
-                          <td className="p-2 font-sans">🏆 SARIMA(1,0,1)(1,0,0)[7] + Quincena</td>
-                          <td className="p-2">2067.33</td>
-                          <td className="p-2">2090.46</td>
-                          <td className="p-2">$540.69</td>
-                          <td className="p-2">$390.61</td>
-                        </tr>
-                        <tr>
-                          <td className="p-2 font-sans">SARIMA(2,0,1)(1,0,0)[7] + Quincena</td>
-                          <td className="p-2">2069.17</td>
-                          <td className="p-2">2095.19</td>
-                          <td className="p-2">$540.36</td>
-                          <td className="p-2">$391.25</td>
-                        </tr>
-                        <tr>
-                          <td className="p-2 font-sans">ARIMA(2,0,1)</td>
-                          <td className="p-2">2205.74</td>
-                          <td className="p-2">2220.37</td>
-                          <td className="p-2">$689.96</td>
-                          <td className="p-2">$483.83</td>
-                        </tr>
-                        <tr>
-                          <td className="p-2 font-sans">ARIMA(1,0,1)</td>
-                          <td className="p-2">2224.53</td>
-                          <td className="p-2">2236.27</td>
-                          <td className="p-2">$702.18</td>
-                          <td className="p-2">$491.15</td>
-                        </tr>
-                        <tr>
-                          <td className="p-2 font-sans">ARIMA(1,1,1) (Sobre-diferenciado d=1)</td>
-                          <td className="p-2">2230.09</td>
-                          <td className="p-2">2241.80</td>
-                          <td className="p-2">$759.08</td>
-                          <td className="p-2">$549.37</td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-
-                <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-2.5">
-                  <h4 className="text-xs font-black text-slate-900">
-                    ☁️ Métricas de Producción en Nube (E3): Prueba de Carga (50 Usuarios), Kubernetes HPA y Terraform IaC
-                  </h4>
-                  <div className="grid grid-cols-2 gap-2.5 text-xs">
-                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                      <div className="text-slate-500 font-bold">Latencia p95 (50 usuarios)</div>
-                      <div className="text-lg font-black text-slate-900 font-mono">3.14 ms</div>
-                      <div className="text-[11px] text-emerald-700 font-semibold">0.00% errores (500 reqs)</div>
-                    </div>
-                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                      <div className="text-slate-500 font-bold">Kubernetes HPA (CPU 70%)</div>
-                      <div className="text-lg font-black text-slate-900 font-mono">1 → 3 Pods</div>
-                      <div className="text-[11px] text-slate-500">minReplicas: 1 · max: 5</div>
-                    </div>
-                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                      <div className="text-slate-500 font-bold">Worker Serverless</div>
-                      <div className="text-lg font-black text-slate-900 font-mono">AWS Lambda</div>
-                      <div className="text-[11px] text-slate-500">Trigger SQS + S3 raw/ (0.18s)</div>
-                    </div>
-                    <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
-                      <div className="text-emerald-800 font-bold">Costo Nube (FinOps)</div>
-                      <div className="text-lg font-black text-emerald-900 font-mono">$0.00 MXN</div>
-                      <div className="text-[11px] text-emerald-700 font-semibold">100% Free Tier + CI/CD Verde</div>
-                    </div>
-                  </div>
                 </div>
               </div>
             </div>

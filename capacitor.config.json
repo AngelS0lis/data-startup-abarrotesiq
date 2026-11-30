@@ -1,0 +1,10 @@
+{
+  "appId": "com.abarrotesiq.pos",
+  "appName": "Abarrotes IQ",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#0f172a"
+  }
+}

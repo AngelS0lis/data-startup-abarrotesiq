@@ -96,35 +96,35 @@ export const SalesHistoryView: React.FC = () => {
 
   return (
     <div className="max-w-7xl mx-auto px-3 sm:px-6 py-5 space-y-5">
-      {/* Metrics Banner (Ventas de Tickets vs. Gastos de Proveedores) */}
+      {/* Metrics Banner */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
           <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block">
-            Ventas Totales (Tickets)
+            Ventas Totales
           </span>
           <span className="text-2xl font-black font-mono text-slate-900 mt-1 block">
             ${totalSalesAmount.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </span>
           <span className="text-[11px] text-slate-400">
-            {totalTransactions.toLocaleString('es-MX')} tickets emitidos ({selectedDate === 'all' ? '122 días' : selectedDate})
+            {totalTransactions.toLocaleString('es-MX')} tickets emitidos ({selectedDate === 'all' ? 'Historial' : selectedDate})
           </span>
         </div>
 
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
           <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block">
-            Gastos Proveedores (Libretas)
+            Pagos a Proveedores
           </span>
           <span className="text-2xl font-black font-mono text-rose-600 mt-1 block">
             -${totalSupplierExpenses.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </span>
           <span className="text-[11px] text-slate-400">
-            {totalSupplierPayments.toLocaleString('es-MX')} pagos reales a repartidores
+            {totalSupplierPayments.toLocaleString('es-MX')} pagos a repartidores
           </span>
         </div>
 
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
           <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block">
-            Ganancia Neta Real (Caja)
+            Ganancia Libre en Caja
           </span>
           <span
             className={`text-2xl font-black font-mono mt-1 block ${
@@ -179,7 +179,7 @@ export const SalesHistoryView: React.FC = () => {
               }}
               className="bg-transparent text-xs sm:text-sm font-bold text-slate-800 focus:outline-hidden cursor-pointer"
             >
-              <option value="all">Todas las fechas (122 días · 05/06/2026 al 23/10/2026)</option>
+              <option value="all">Todas las fechas registradas (05/06/2026 al 23/10/2026)</option>
               {operatingDates.map((d) => (
                 <option key={d.fecha} value={d.fecha}>
                   {d.fecha_mx} — Venta: ${d.ventas.toLocaleString('es-MX')} ({d.tickets} tickets) | Gasto: ${d.gastos.toLocaleString('es-MX')}
@@ -249,30 +249,11 @@ export const SalesHistoryView: React.FC = () => {
               ) : (
                 paginatedSales.map((sale) => (
                   <tr key={sale.id} className="hover:bg-slate-50/80 transition-colors">
-                    {/* Folio & Sync Status */}
+                    {/* Folio */}
                     <td className="py-3.5 px-4 whitespace-nowrap">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-black text-slate-900 text-sm">
-                          #{sale.folio}
-                        </span>
-                        {sale.syncedToSheets ? (
-                          <span
-                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200"
-                            title="Sincronizada en AWS S3 Data Lake"
-                          >
-                            <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                            S3
-                          </span>
-                        ) : (
-                          <span
-                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200"
-                            title="Guardada en almacenamiento local"
-                          >
-                            <Database className="w-3 h-3 text-indigo-500" />
-                            Local
-                          </span>
-                        )}
-                      </div>
+                      <span className="font-mono font-black text-slate-900 text-sm">
+                        #{sale.folio}
+                      </span>
                     </td>
 
                     {/* Date */}

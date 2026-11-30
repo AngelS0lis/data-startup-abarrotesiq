@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
   CartItem,
   CashMovement,
@@ -9,11 +9,11 @@ import {
   Product,
   Sale,
   StoreSettings,
-  OfflineSyncItem,
   User
 } from '../types';
 import {
-  INITIAL_CASH_SHIFT,
+  MASTER_AUTH_CONFIG,
+  createFreshDailyCashShift,
   INITIAL_CUSTOMERS,
   INITIAL_PRODUCTS,
   INITIAL_SALES,
@@ -21,18 +21,32 @@ import {
   INITIAL_USERS
 } from '../data/initialData';
 import { soundEffects } from '../utils/audio';
-import { applyThemeColor, getInitialThemeColor, applyHeaderColor, getInitialHeaderColor } from '../utils/themeColors';
 import {
-  enqueueOfflineSale,
-  getPendingOfflineSales,
-  getAllOfflineSales,
-  markOfflineSalesSyncedBatch,
-  markOfflineSaleFailed,
-  clearSyncedOfflineSales,
-  clearAllOfflineSales
-} from '../services/offlineSyncService';
-import { appendSalesToSheet } from '../services/googleSheets';
-import { getAccessToken } from '../services/googleAuth';
+  applyThemeColor,
+  getInitialThemeColor,
+  applyHeaderColor,
+  getInitialHeaderColor
+} from '../utils/themeColors';
+import {
+  hashMasterUsername,
+  hashMasterPassword,
+  hashStaffPin,
+  hashCloudSyncChannel
+} from '../utils/authCrypto';
+import {
+  CLIENT_INSTANCE_ID,
+  CloudSyncPayload,
+  mergeOfflineAndCloudState,
+  pullCloudState,
+  pushCloudState,
+  SYNC_CHANNEL_STORAGE_KEY,
+  SYNC_UPDATED_AT_KEY
+} from '../utils/cloudSync';
+import {
+  loadPendingMetaSync,
+  readOfflineDB,
+  writeOfflineDB
+} from '../utils/offlineDb';
 
 interface CompleteSaleParams {
   paymentMethod: PaymentMethod;
@@ -80,7 +94,7 @@ interface POSContextType {
   addCustomerPayment: (customerId: string, amount: number, note: string) => void;
 
   // Cash Shift operations
-  addCashMovement: (type: 'entrada' | 'salida', amount: number, reason: string) => void;
+  addCashMovement: (type: 'entrada' | 'salida', amount: number, reason: string) => boolean;
   closeShift: (countedCash: number) => void;
   startNewShift: (initialCash: number) => void;
 
@@ -100,52 +114,43 @@ interface POSContextType {
 
   // Kiosk Mode
   setKioskMode: (enabled: boolean) => void;
+  verifyAdminOrKioskPin: (pin: string) => boolean;
 
-  // Offline sync & Google Sheets status
-  isOnline: boolean;
-  pendingSyncCount: number;
-  isSyncingSheets: boolean;
-  lastSyncMessage: string | null;
-  syncPendingOfflineSales: () => Promise<{ success: boolean; count: number; message: string }>;
-  offlineQueueItems: OfflineSyncItem[];
-  refreshOfflineQueue: () => Promise<void>;
-  clearSyncedOfflineQueue: () => Promise<void>;
-
-  // User Authentication & Session
+  // Master System Login & Staff Shift Session
+  isSystemAuthenticated: boolean;
+  masterLogin: (username: string, password: string) => { success: boolean; error?: string };
+  masterLogout: () => void;
   currentUser: User | null;
   users: User[];
   login: (usernameOrId: string, pin: string) => { success: boolean; error?: string };
-  register: (data: {
-    username: string;
-    name: string;
-    role: 'admin' | 'cashier';
-    pin: string;
-    emoji?: string;
-    phone?: string;
-  }) => { success: boolean; error?: string };
   logout: () => void;
   switchUser: (userId: string, pin: string) => { success: boolean; error?: string };
-  updateUser: (user: User) => void;
-  deleteUser: (userId: string) => { success: boolean; error?: string };
   isAuthModalOpen: boolean;
   setIsAuthModalOpen: (open: boolean) => void;
-  authModalMode: 'login' | 'register' | 'switch' | 'manage';
-  setAuthModalMode: (mode: 'login' | 'register' | 'switch' | 'manage') => void;
+  authModalMode: 'login' | 'switch';
+  setAuthModalMode: (mode: 'login' | 'switch') => void;
+
+  // Offline-First Local DB & Cloud Sync Status
+  isOnline: boolean;
+  pendingSyncCount: number;
+  syncStatus: 'synced' | 'offline' | 'syncing';
+  syncNow: () => Promise<void>;
 }
 
 const POSContext = createContext<POSContextType | undefined>(undefined);
 
 const STORAGE_KEYS = {
-  PRODUCTS: 'pos_abarrotes_products_v3',
-  SALES: 'pos_abarrotes_sales_v3',
-  CUSTOMERS: 'pos_abarrotes_customers_v3',
-  SHIFT: 'pos_abarrotes_shift_v3',
-  SETTINGS: 'pos_abarrotes_settings_v3',
-  USERS: 'pos_abarrotes_users_v3',
-  SESSION: 'pos_abarrotes_session_v3'
+  PRODUCTS: 'pos_abarrotes_products_v5',
+  SALES: 'pos_abarrotes_sales_v5',
+  CUSTOMERS: 'pos_abarrotes_customers_v5',
+  SHIFT: 'pos_abarrotes_shift_v5',
+  SETTINGS: 'pos_abarrotes_settings_v5',
+  SESSION: 'pos_abarrotes_session_v5'
 };
 
-// Purge legacy v1/v2 default mock data keys from localStorage and IndexedDB
+const MASTER_SESSION_KEY = 'pos_abarrotes_master_auth_v6';
+
+// Purge legacy storage keys
 try {
   if (typeof window !== 'undefined' && window.localStorage) {
     [
@@ -157,26 +162,93 @@ try {
       'pos_abarrotes_users_v1',
       'pos_abarrotes_session_v1',
       'pos_offline_sales_queue_v1',
+      'pos_google_sheets_id',
       'pos_abarrotes_products_v2',
       'pos_abarrotes_sales_v2',
       'pos_abarrotes_customers_v2',
       'pos_abarrotes_shift_v2',
       'pos_abarrotes_settings_v2',
       'pos_abarrotes_users_v2',
-      'pos_abarrotes_session_v2'
+      'pos_abarrotes_session_v2',
+      'pos_abarrotes_products_v3',
+      'pos_abarrotes_sales_v3',
+      'pos_abarrotes_customers_v3',
+      'pos_abarrotes_shift_v3',
+      'pos_abarrotes_settings_v3',
+      'pos_abarrotes_users_v3',
+      'pos_abarrotes_session_v3',
+      'pos_offline_sales_queue_v3',
+      'pos_abarrotes_products_v4',
+      'pos_abarrotes_sales_v4',
+      'pos_abarrotes_customers_v4',
+      'pos_abarrotes_shift_v4',
+      'pos_abarrotes_settings_v4',
+      'pos_abarrotes_session_v4'
     ].forEach((k) => window.localStorage.removeItem(k));
   }
   if (typeof window !== 'undefined' && window.indexedDB) {
     window.indexedDB.deleteDatabase('AbarrotesPOS_DB');
+    window.indexedDB.deleteDatabase('AbarrotesIQ_POS_DB_v3');
   }
 } catch {
-  // Ignore storage cleanup errors
+  // ignore
 }
 
 export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [activeTab, setActiveTab] = useState<POSTab>('pos');
 
-  // Load state with fallback to initial data
+  // Master authentication gate (persisted permanently on trusted device until explicit logout)
+  const [isSystemAuthenticated, setIsSystemAuthenticated] = useState<boolean>(() => {
+    try {
+      if (typeof window === 'undefined') return false;
+      return (
+        window.localStorage.getItem(MASTER_SESSION_KEY) === '1' ||
+        window.sessionStorage.getItem(MASTER_SESSION_KEY) === '1'
+      );
+    } catch {
+      return false;
+    }
+  });
+
+  // Cloud sync channel ID (derived privately at login, never stored in source code)
+  const [syncChannelId, setSyncChannelId] = useState<string>(() => {
+    try {
+      return typeof window !== 'undefined'
+        ? window.localStorage.getItem(SYNC_CHANNEL_STORAGE_KEY) || ''
+        : '';
+    } catch {
+      return '';
+    }
+  });
+
+  const lastUpdatedAtRef = useRef<number>(
+    (() => {
+      try {
+        return typeof window !== 'undefined'
+          ? Number(window.localStorage.getItem(SYNC_UPDATED_AT_KEY) || '0') || 0
+          : 0;
+      } catch {
+        return 0;
+      }
+    })()
+  );
+  const applyingRemoteRef = useRef<boolean>(false);
+  const hasMountedSyncRef = useRef<boolean>(false);
+  const isSyncRunningRef = useRef<boolean>(false);
+  const pushDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [pendingSyncCount, setPendingSyncCount] = useState<number>(() => {
+    return loadPendingMetaSync().pendingCount;
+  });
+  const pendingCountRef = useRef<number>(pendingSyncCount);
+  const [syncStatus, setSyncStatus] = useState<'synced' | 'offline' | 'syncing'>(() => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return 'offline';
+    return loadPendingMetaSync().pendingCount > 0 ? 'offline' : 'synced';
+  });
+
   const [products, setProducts] = useState<Product[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.PRODUCTS);
@@ -200,9 +272,6 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             : INITIAL_SALES.filter((s) => !canceledSet.has(s.id));
           return [...parsed.added, ...base];
         }
-        if (Array.isArray(parsed) && parsed.length > 10) {
-          return parsed;
-        }
       }
       return INITIAL_SALES;
     } catch {
@@ -219,12 +288,23 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   });
 
+  // Always start fresh on a new calendar day (never preload historical shift movements as today's shift)
   const [cashShift, setCashShift] = useState<CashShift>(() => {
     try {
+      const now = new Date();
+      const todayPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+        now.getDate()
+      ).padStart(2, '0')}`;
       const saved = localStorage.getItem(STORAGE_KEYS.SHIFT);
-      return saved ? JSON.parse(saved) : INITIAL_CASH_SHIFT;
+      if (saved) {
+        const parsed: CashShift = JSON.parse(saved);
+        if (parsed && parsed.openedAt && parsed.openedAt.startsWith(todayPrefix)) {
+          return parsed;
+        }
+      }
+      return createFreshDailyCashShift();
     } catch {
-      return INITIAL_CASH_SHIFT;
+      return createFreshDailyCashShift();
     }
   });
 
@@ -237,21 +317,15 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   });
 
-  // Users & Authentication session state
-  const [users, setUsers] = useState<User[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEYS.USERS);
-      return saved ? JSON.parse(saved) : INITIAL_USERS;
-    } catch {
-      return INITIAL_USERS;
-    }
-  });
+  const [users] = useState<User[]>(INITIAL_USERS);
 
   const [currentUser, setCurrentUser] = useState<User | null>(() => {
     try {
       const savedSession = localStorage.getItem(STORAGE_KEYS.SESSION);
       if (savedSession) {
-        return JSON.parse(savedSession);
+        const parsed: User = JSON.parse(savedSession);
+        const match = INITIAL_USERS.find((u) => u.id === parsed.id);
+        if (match) return match;
       }
       return INITIAL_USERS[0] || null;
     } catch {
@@ -260,25 +334,13 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
 
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
-  const [authModalMode, setAuthModalMode] = useState<'login' | 'register' | 'switch' | 'manage'>('login');
+  const [authModalMode, setAuthModalMode] = useState<'login' | 'switch'>('login');
 
-  // Sync users to storage whenever updated
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(users));
-    } catch (err) {
-      console.error('Error al persistir usuarios:', err);
-    }
-  }, [users]);
-
-  // Theme & High Contrast state (persisted in localStorage)
+  // Theme & High Contrast state
   const [theme, setThemeState] = useState<'light' | 'dark'>(() => {
     try {
       const saved = localStorage.getItem('pos_theme');
       if (saved === 'dark' || saved === 'light') return saved;
-      if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-        return 'dark';
-      }
       return 'light';
     } catch {
       return 'light';
@@ -293,7 +355,6 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   });
 
-  // Apply and persist dark mode class
   useEffect(() => {
     try {
       localStorage.setItem('pos_theme', theme);
@@ -302,12 +363,13 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } else {
         document.documentElement.classList.remove('dark');
       }
-    } catch (err) {
-      console.error('Error al persistir tema:', err);
-    }
+      const winAny = window as any;
+      if (winAny?.chrome?.webview?.postMessage) {
+        winAny.chrome.webview.postMessage(theme === 'dark' ? 'THEME_DARK' : 'THEME_LIGHT');
+      }
+    } catch {}
   }, [theme]);
 
-  // Apply and persist high-contrast mode class
   useEffect(() => {
     try {
       localStorage.setItem('pos_high_contrast', highContrast ? 'true' : 'false');
@@ -316,9 +378,7 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } else {
         document.documentElement.classList.remove('high-contrast');
       }
-    } catch (err) {
-      console.error('Error al persistir alto contraste:', err);
-    }
+    } catch {}
   }, [highContrast]);
 
   const toggleTheme = () => {
@@ -342,7 +402,6 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
   };
 
-  // Primary color state (persisted in localStorage & settings)
   const [primaryColor, setPrimaryColorState] = useState<string>(() => {
     try {
       if (settings?.primaryColor) return settings.primaryColor;
@@ -352,7 +411,6 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   });
 
-  // Apply theme color whenever primaryColor changes
   useEffect(() => {
     applyThemeColor(primaryColor);
   }, [primaryColor]);
@@ -363,7 +421,6 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSettings((s) => ({ ...s, primaryColor: color }));
   };
 
-  // Header background color state (persisted in localStorage & settings)
   const [headerBgColor, setHeaderBgColorState] = useState<string>(() => {
     try {
       if (settings?.headerBgColor) return settings.headerBgColor;
@@ -373,7 +430,6 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   });
 
-  // Apply header color whenever headerBgColor changes
   useEffect(() => {
     applyHeaderColor(headerBgColor);
   }, [headerBgColor]);
@@ -384,7 +440,7 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSettings((s) => ({ ...s, headerBgColor: color }));
   };
 
-  // Sync to local storage (using compact delta for sales to avoid 5MB localStorage quota error on 7,815 tickets)
+  // Sync to localStorage
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEYS.PRODUCTS, JSON.stringify(products));
@@ -428,171 +484,440 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch {}
   }, [settings]);
 
-  // Online / Offline & Local Persistence Queue State
-  const [isOnline, setIsOnline] = useState<boolean>(() => {
-    return typeof navigator !== 'undefined' ? navigator.onLine : true;
-  });
-  const [offlineQueueItems, setOfflineQueueItems] = useState<OfflineSyncItem[]>([]);
-  const [pendingSyncCount, setPendingSyncCount] = useState<number>(0);
-  const [isSyncingSheets, setIsSyncingSheets] = useState<boolean>(false);
-  const [lastSyncMessage, setLastSyncMessage] = useState<string | null>(null);
-
-  // Refresh offline queue items and pending count from IndexedDB
-  const refreshOfflineQueue = async () => {
-    try {
-      const all = await getAllOfflineSales();
-      setOfflineQueueItems(all);
-      const pending = all.filter((i) => i.status === 'pending' || i.status === 'failed');
-      setPendingSyncCount(pending.length);
-    } catch (err) {
-      console.error('Error al consultar cola offline en IndexedDB:', err);
-    }
+  const getTodayPrefix = () => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate()
+    ).padStart(2, '0')}`;
   };
 
-  // Initial load of offline queue on mount
+  const buildCurrentPayload = (tsOverride?: number): CloudSyncPayload => {
+    const initialIds = new Set(INITIAL_SALES.map((s) => s.id));
+    const currentIds = new Set(sales.map((s) => s.id));
+    const added = sales.filter((s) => !initialIds.has(s.id));
+    const canceledIds = INITIAL_SALES.filter((s) => !currentIds.has(s.id)).map((s) => s.id);
+    const wasReset = sales.length === 0 || canceledIds.length === INITIAL_SALES.length;
+
+    return {
+      version: 1,
+      updatedAt: tsOverride ?? lastUpdatedAtRef.current ?? Date.now(),
+      deviceId: CLIENT_INSTANCE_ID,
+      products,
+      salesDelta: {
+        mode: 'delta',
+        wasReset,
+        added,
+        canceledIds: wasReset ? [] : canceledIds
+      },
+      customers,
+      cashShift,
+      settings
+    };
+  };
+
+  const applyPayloadToState = (payload: CloudSyncPayload) => {
+    applyingRemoteRef.current = true;
+    lastUpdatedAtRef.current = payload.updatedAt;
+    try {
+      localStorage.setItem(SYNC_UPDATED_AT_KEY, String(payload.updatedAt));
+    } catch {}
+
+    if (Array.isArray(payload.products) && payload.products.length > 0) {
+      setProducts(payload.products);
+    }
+    if (payload.salesDelta && payload.salesDelta.mode === 'delta') {
+      const canceledSet = new Set<string>(payload.salesDelta.canceledIds || []);
+      const base = payload.salesDelta.wasReset
+        ? []
+        : INITIAL_SALES.filter((s) => !canceledSet.has(s.id));
+      setSales([...(payload.salesDelta.added || []), ...base]);
+    }
+    if (Array.isArray(payload.customers)) {
+      setCustomers(payload.customers);
+    }
+    if (payload.cashShift && payload.cashShift.openedAt) {
+      if (payload.cashShift.openedAt.startsWith(getTodayPrefix())) {
+        setCashShift(payload.cashShift);
+      }
+    }
+    if (payload.settings) {
+      setSettings(payload.settings);
+      if (payload.settings.theme) {
+        setThemeState(payload.settings.theme);
+      }
+      if (payload.settings.primaryColor) {
+        setPrimaryColorState(payload.settings.primaryColor);
+        applyThemeColor(payload.settings.primaryColor);
+      }
+      if (payload.settings.headerBgColor) {
+        setHeaderBgColorState(payload.settings.headerBgColor);
+        applyHeaderColor(payload.settings.headerBgColor);
+      }
+      if (typeof payload.settings.highContrast === 'boolean') {
+        setHighContrastState(payload.settings.highContrast);
+      }
+    }
+
+    setTimeout(() => {
+      applyingRemoteRef.current = false;
+    }, 80);
+  };
+
+  // Hidratación inicial desde la Base de Datos Local en disco / IndexedDB (100% sin internet)
   useEffect(() => {
-    refreshOfflineQueue();
+    let active = true;
+    readOfflineDB().then((diskDb) => {
+      if (!active || !diskDb) return;
+      if (diskDb.isAuthenticated) {
+        setIsSystemAuthenticated(true);
+        try {
+          localStorage.setItem(MASTER_SESSION_KEY, '1');
+        } catch {}
+      }
+      if (diskDb.syncChannelId) {
+        setSyncChannelId(diskDb.syncChannelId);
+        try {
+          localStorage.setItem(SYNC_CHANNEL_STORAGE_KEY, diskDb.syncChannelId);
+        } catch {}
+      }
+      if (diskDb.updatedAt > lastUpdatedAtRef.current) {
+        applyPayloadToState({
+          version: 1,
+          updatedAt: diskDb.updatedAt,
+          deviceId: CLIENT_INSTANCE_ID,
+          products: diskDb.products,
+          salesDelta: diskDb.salesDelta,
+          customers: diskDb.customers,
+          cashShift: diskDb.cashShift,
+          settings: diskDb.settings
+        });
+      }
+      if (typeof diskDb.pendingCount === 'number') {
+        pendingCountRef.current = diskDb.pendingCount;
+        setPendingSyncCount(diskDb.pendingCount);
+        if (diskDb.pendingCount > 0 && !navigator.onLine) {
+          setSyncStatus('offline');
+        }
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
-  // Synchronization with Google Sheets logic with retry support
-  const syncPendingOfflineSales = async (): Promise<{
-    success: boolean;
-    count: number;
-    message: string;
-  }> => {
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      const msg = 'No hay conexión a internet para sincronizar con Google Sheets.';
-      setLastSyncMessage(msg);
-      return { success: false, count: 0, message: msg };
-    }
-
-    const pending = await getPendingOfflineSales();
-    if (pending.length === 0) {
-      await refreshOfflineQueue();
-      const msg = 'No hay transacciones pendientes por sincronizar.';
-      setLastSyncMessage(msg);
-      return { success: true, count: 0, message: msg };
-    }
-
-    const spreadsheetId = localStorage.getItem('pos_google_sheets_id');
-    const token = await getAccessToken();
-
-    if (!spreadsheetId) {
-      const msg = `${pending.length} venta(s) guardadas localmente en IndexedDB. Vincula tu hoja de Google Sheets en el menú de sincronización para enviarlas.`;
-      setLastSyncMessage(msg);
-      await refreshOfflineQueue();
-      return { success: false, count: pending.length, message: msg };
-    }
-
-    if (!token) {
-      const msg = `${pending.length} venta(s) listas en cola local. Inicia sesión con Google para sincronizar con Sheets.`;
-      setLastSyncMessage(msg);
-      await refreshOfflineQueue();
-      return { success: false, count: pending.length, message: msg };
-    }
-
-    setIsSyncingSheets(true);
-    setLastSyncMessage(`Sincronizando ${pending.length} venta(s) pendientes con Google Sheets...`);
-
-    try {
-      const salesToSync = pending.map((p) => p.sale);
-      await appendSalesToSheet(token, spreadsheetId, salesToSync);
-
-      // Mark batch as synced in IndexedDB
-      const syncedIds = pending.map((p) => p.id);
-      await markOfflineSalesSyncedBatch(syncedIds);
-
-      // Update state in sales list
-      const nowStr = new Date().toISOString();
-      const syncedSet = new Set(syncedIds);
-      setSales((prev) =>
-        prev.map((s) => (syncedSet.has(s.id) ? { ...s, syncedToSheets: true, syncedAt: nowStr } : s))
-      );
-
-      await refreshOfflineQueue();
-      const msg = `¡Sincronización exitosa! ${pending.length} venta(s) guardadas localmente se sincronizaron con Google Sheets.`;
-      setLastSyncMessage(msg);
-      return { success: true, count: pending.length, message: msg };
-    } catch (err: any) {
-      console.error('Error al sincronizar con Google Sheets:', err);
-      for (const item of pending) {
-        await markOfflineSaleFailed(item.id, err?.message || 'Error de conexión');
-      }
-      await refreshOfflineQueue();
-      const msg = `Error al sincronizar: ${err?.message || 'Fallo de conexión'}. Se reintentará automáticamente al recuperar conexión.`;
-      setLastSyncMessage(msg);
-      return { success: false, count: pending.length, message: msg };
-    } finally {
-      setIsSyncingSheets(false);
-    }
-  };
-
-  // Listen to browser online/offline network events & auto-retry sync
+  // Detección reactiva de conexión de red
   useEffect(() => {
     const handleOnline = () => {
       setIsOnline(true);
-      setLastSyncMessage('Conexión a internet restablecida. Reintentando sincronización con Google Sheets...');
-      // Trigger automatic retry upon connection recovery
-      syncPendingOfflineSales();
     };
-
     const handleOffline = () => {
       setIsOnline(false);
-      setLastSyncMessage('Modo sin conexión: Las ventas se guardarán de forma segura en tu dispositivo (IndexedDB).');
+      setSyncStatus('offline');
     };
-
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
-
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
   }, []);
 
-  // Periodic retry mechanism: every 45s if online and there are pending sales
+  const latestStateRef = useRef({ products, sales, customers, cashShift, settings });
   useEffect(() => {
-    if (!isOnline || pendingSyncCount === 0 || isSyncingSheets) return;
+    latestStateRef.current = { products, sales, customers, cashShift, settings };
+  }, [products, sales, customers, cashShift, settings]);
 
-    const interval = setInterval(() => {
-      syncPendingOfflineSales();
-    }, 45000);
+  // Motor principal de sincronización con fusión Offline -> Nube
+  const syncNow = async () => {
+    if (!isSystemAuthenticated || !syncChannelId || isSyncRunningRef.current) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setIsOnline(false);
+      setSyncStatus('offline');
+      return;
+    }
 
-    return () => clearInterval(interval);
-  }, [isOnline, pendingSyncCount, isSyncingSheets]);
+    isSyncRunningRef.current = true;
+    if (pendingCountRef.current > 0) {
+      setSyncStatus('syncing');
+    }
 
-  const clearSyncedOfflineQueue = async () => {
-    await clearSyncedOfflineSales();
-    await refreshOfflineQueue();
+    try {
+      const snap = latestStateRef.current;
+      const initialIds = new Set(INITIAL_SALES.map((s) => s.id));
+      const currentIds = new Set(snap.sales.map((s) => s.id));
+      const added = snap.sales.filter((s) => !initialIds.has(s.id));
+      const canceledIds = INITIAL_SALES.filter((s) => !currentIds.has(s.id)).map((s) => s.id);
+      const wasReset = snap.sales.length === 0 || canceledIds.length === INITIAL_SALES.length;
+
+      const localPayload: CloudSyncPayload = {
+        version: 1,
+        updatedAt: lastUpdatedAtRef.current || Date.now(),
+        deviceId: CLIENT_INSTANCE_ID,
+        products: snap.products,
+        salesDelta: {
+          mode: 'delta',
+          wasReset,
+          added,
+          canceledIds: wasReset ? [] : canceledIds
+        },
+        customers: snap.customers,
+        cashShift: snap.cashShift,
+        settings: snap.settings
+      };
+
+      const pullRes = await pullCloudState(syncChannelId);
+      if (pullRes.status === 'offline') {
+        setIsOnline(false);
+        setSyncStatus('offline');
+        return;
+      }
+
+      setIsOnline(true);
+
+      if (pullRes.status === 'empty') {
+        if (pendingCountRef.current > 0 || lastUpdatedAtRef.current > 0) {
+          const ok = await pushCloudState(syncChannelId, localPayload);
+          if (ok) {
+            pendingCountRef.current = 0;
+            setPendingSyncCount(0);
+            setSyncStatus('synced');
+            await writeOfflineDB({
+              version: 1,
+              updatedAt: localPayload.updatedAt,
+              isAuthenticated: true,
+              syncChannelId,
+              pendingCount: 0,
+              pendingSaleIds: [],
+              pendingMovementIds: [],
+              products: localPayload.products,
+              salesDelta: localPayload.salesDelta,
+              customers: localPayload.customers,
+              cashShift: localPayload.cashShift,
+              settings: localPayload.settings
+            });
+          } else {
+            setSyncStatus('offline');
+          }
+        } else {
+          setSyncStatus('synced');
+        }
+        return;
+      }
+
+      // Hay estado en la nube: si tenemos registros locales pendientes, fusionar y subir
+      const remote = pullRes.data;
+      if (pendingCountRef.current > 0) {
+        const merged = mergeOfflineAndCloudState(localPayload, remote, getTodayPrefix());
+        const ok = await pushCloudState(syncChannelId, merged);
+        if (ok) {
+          pendingCountRef.current = 0;
+          setPendingSyncCount(0);
+          setSyncStatus('synced');
+          applyPayloadToState(merged);
+          await writeOfflineDB({
+            version: 1,
+            updatedAt: merged.updatedAt,
+            isAuthenticated: true,
+            syncChannelId,
+            pendingCount: 0,
+            pendingSaleIds: [],
+            pendingMovementIds: [],
+            products: merged.products,
+            salesDelta: merged.salesDelta,
+            customers: merged.customers,
+            cashShift: merged.cashShift,
+            settings: merged.settings
+          });
+        } else {
+          setSyncStatus('offline');
+        }
+      } else if (
+        remote.deviceId !== CLIENT_INSTANCE_ID &&
+        remote.updatedAt > lastUpdatedAtRef.current
+      ) {
+        // Sin pendientes locales, pero otro dispositivo subió cambios más recientes
+        applyPayloadToState(remote);
+        setSyncStatus('synced');
+        await writeOfflineDB({
+          version: 1,
+          updatedAt: remote.updatedAt,
+          isAuthenticated: true,
+          syncChannelId,
+          pendingCount: 0,
+          pendingSaleIds: [],
+          pendingMovementIds: [],
+          products: remote.products,
+          salesDelta: remote.salesDelta,
+          customers: remote.customers,
+          cashShift: remote.cashShift,
+          settings: remote.settings
+        });
+      } else {
+        setSyncStatus('synced');
+      }
+    } finally {
+      isSyncRunningRef.current = false;
+    }
   };
 
-  // Cart math
-  const cartSubtotal = cart.reduce((sum, item) => sum + item.total, 0);
-  const cartTotalCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+  // Sincronización periódica y automática cuando regresa el internet o enfocas la ventana
+  useEffect(() => {
+    if (!isSystemAuthenticated || !syncChannelId) return;
 
-  // Cart actions
+    syncNow();
+    const interval = setInterval(() => {
+      syncNow();
+    }, 10000);
+
+    const onReconnectOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        syncNow();
+      }
+    };
+    window.addEventListener('online', onReconnectOrFocus);
+    window.addEventListener('focus', onReconnectOrFocus);
+    document.addEventListener('visibilitychange', onReconnectOrFocus);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('online', onReconnectOrFocus);
+      window.removeEventListener('focus', onReconnectOrFocus);
+      document.removeEventListener('visibilitychange', onReconnectOrFocus);
+    };
+  }, [isSystemAuthenticated, syncChannelId]);
+
+  // Guardado instantáneo en Base de Datos Local del dispositivo + encolado hacia la nube
+  useEffect(() => {
+    if (!hasMountedSyncRef.current) {
+      hasMountedSyncRef.current = true;
+      return;
+    }
+    if (applyingRemoteRef.current) {
+      return;
+    }
+
+    const nowTs = Date.now();
+    lastUpdatedAtRef.current = nowTs;
+    try {
+      localStorage.setItem(SYNC_UPDATED_AT_KEY, String(nowTs));
+    } catch {}
+
+    const nextPending = pendingCountRef.current + 1;
+    pendingCountRef.current = nextPending;
+    setPendingSyncCount(nextPending);
+
+    const payload = buildCurrentPayload(nowTs);
+
+    // 1. Guardar SIEMPRE primero de forma local en el dispositivo (funciona 100% sin internet)
+    writeOfflineDB({
+      version: 1,
+      updatedAt: nowTs,
+      isAuthenticated: isSystemAuthenticated,
+      syncChannelId,
+      pendingCount: nextPending,
+      pendingSaleIds: payload.salesDelta.added.slice(0, 50).map((s) => s.id),
+      pendingMovementIds: (payload.cashShift.movements || []).slice(0, 50).map((m) => m.id),
+      products: payload.products,
+      salesDelta: payload.salesDelta,
+      customers: payload.customers,
+      cashShift: payload.cashShift,
+      settings: payload.settings
+    });
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setIsOnline(false);
+      setSyncStatus('offline');
+      return;
+    }
+
+    if (!isSystemAuthenticated || !syncChannelId) return;
+
+    // 2. Si hay internet, subir y fusionar tras un breve margen (800ms)
+    setSyncStatus('syncing');
+    if (pushDebounceRef.current) {
+      clearTimeout(pushDebounceRef.current);
+    }
+    pushDebounceRef.current = setTimeout(() => {
+      syncNow();
+    }, 800);
+  }, [products, sales, customers, cashShift, settings]);
+
+  // Cart Calculations
+  const cartSubtotal = cart.reduce((sum, item) => sum + item.total, 0);
+  const cartTotalCount = cart.reduce((sum, item) => sum + (item.isBulk ? 1 : item.quantity), 0);
+
   const addToCart = (
     product: Product,
     quantity: number = 1,
     isBulk: boolean = false,
     bulkAmountInPesos?: number
   ) => {
+    if (quantity <= 0) return;
+
+    const liveProduct = products.find((p) => p.id === product.id) || product;
+    const maxStock = Number(Math.max(0, liveProduct.stock).toFixed(3));
+    const currentProductQty = Number(
+      cart
+        .filter((item) => item.product.id === product.id)
+        .reduce((sum, item) => sum + item.quantity, 0)
+        .toFixed(3)
+    );
+    const remainingStock = Number(Math.max(0, maxStock - currentProductQty).toFixed(3));
+
+    if (remainingStock <= 0) {
+      if (settings.soundEnabled) {
+        try {
+          soundEffects.error();
+        } catch {}
+      }
+      return;
+    }
+
+    const isBulkItem = Boolean(liveProduct.isBulk || isBulk || bulkAmountInPesos !== undefined);
+    if (!isBulkItem && quantity > remainingStock && remainingStock < 1) {
+      if (settings.soundEnabled) {
+        try {
+          soundEffects.error();
+        } catch {}
+      }
+      return;
+    }
+
+    const allowedQty = Number(Math.min(quantity, remainingStock).toFixed(3));
+    if (allowedQty <= 0) return;
+
     if (settings.soundEnabled) {
-      soundEffects.scan();
+      try {
+        soundEffects.scan();
+      } catch {}
     }
 
     setCart((prev) => {
-      // If bulk and specified in pesos or specific weight, add as separate or update
-      if (isBulk && bulkAmountInPesos !== undefined) {
-        const calculatedQty = Number((bulkAmountInPesos / product.salePrice).toFixed(3));
+      const prevProductQty = Number(
+        prev
+          .filter((item) => item.product.id === product.id)
+          .reduce((sum, item) => sum + item.quantity, 0)
+          .toFixed(3)
+      );
+      const safeRemaining = Number(Math.max(0, maxStock - prevProductQty).toFixed(3));
+      if (safeRemaining <= 0) return prev;
+
+      const finalQtyToAdd = Number(Math.min(allowedQty, safeRemaining).toFixed(3));
+      if (finalQtyToAdd <= 0) return prev;
+
+      if (bulkAmountInPesos !== undefined) {
+        const finalPesos =
+          finalQtyToAdd < quantity
+            ? Number((finalQtyToAdd * liveProduct.salePrice).toFixed(2))
+            : Number(bulkAmountInPesos.toFixed(2));
         const newItem: CartItem = {
           id: `ci-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
-          product,
-          quantity: calculatedQty,
-          unitPrice: product.salePrice,
-          total: bulkAmountInPesos,
+          product: liveProduct,
+          quantity: finalQtyToAdd,
+          unitPrice: liveProduct.salePrice,
+          total: finalPesos,
           isBulk: true,
-          bulkAmountInPesos
+          bulkAmountInPesos: finalPesos
         };
         return [...prev, newItem];
       }
@@ -604,23 +929,24 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (existingIndex > -1) {
         const updated = [...prev];
         const currentItem = updated[existingIndex];
-        const newQty = Number((currentItem.quantity + quantity).toFixed(3));
-        const newTotal = Number((newQty * product.salePrice).toFixed(2));
+        const newQty = Number((currentItem.quantity + finalQtyToAdd).toFixed(3));
+        const newTotal = Number((newQty * liveProduct.salePrice).toFixed(2));
         updated[existingIndex] = {
           ...currentItem,
+          product: liveProduct,
           quantity: newQty,
           total: newTotal
         };
         return updated;
       } else {
-        const itemTotal = Number((quantity * product.salePrice).toFixed(2));
+        const itemTotal = Number((finalQtyToAdd * liveProduct.salePrice).toFixed(2));
         const newItem: CartItem = {
           id: `ci-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
-          product,
-          quantity,
-          unitPrice: product.salePrice,
+          product: liveProduct,
+          quantity: finalQtyToAdd,
+          unitPrice: liveProduct.salePrice,
           total: itemTotal,
-          isBulk: product.isBulk || isBulk
+          isBulk: liveProduct.isBulk || isBulk
         };
         return [...prev, newItem];
       }
@@ -632,14 +958,43 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       removeFromCart(id);
       return;
     }
+
+    const targetItem = cart.find((item) => item.id === id);
+    if (!targetItem) return;
+
+    const liveProduct = products.find((p) => p.id === targetItem.product.id) || targetItem.product;
+    const otherLinesQty = Number(
+      cart
+        .filter((item) => item.product.id === targetItem.product.id && item.id !== id)
+        .reduce((sum, item) => sum + item.quantity, 0)
+        .toFixed(3)
+    );
+    const maxAllowedForLine = Number(Math.max(0, liveProduct.stock - otherLinesQty).toFixed(3));
+
+    if (maxAllowedForLine <= 0) {
+      removeFromCart(id);
+      return;
+    }
+
+    if (quantity > maxAllowedForLine && targetItem.quantity >= maxAllowedForLine) {
+      if (settings.soundEnabled) {
+        try {
+          soundEffects.error();
+        } catch {}
+      }
+      return;
+    }
+
+    const clampedQty = Number(Math.min(quantity, maxAllowedForLine).toFixed(3));
+
     setCart((prev) =>
       prev.map((item) => {
         if (item.id === id) {
-          const validQty = Number(quantity.toFixed(3));
           return {
             ...item,
-            quantity: validQty,
-            total: Number((validQty * item.unitPrice).toFixed(2)),
+            product: liveProduct,
+            quantity: clampedQty,
+            total: Number((clampedQty * item.unitPrice).toFixed(2)),
             bulkAmountInPesos: undefined
           };
         }
@@ -656,7 +1011,6 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setCart([]);
   };
 
-  // Complete Sale
   const completeSale = ({
     paymentMethod,
     amountPaid,
@@ -666,14 +1020,52 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }: CompleteSaleParams): Sale | null => {
     if (cart.length === 0) return null;
 
-    const effectiveCashier = cashier || currentUser?.name || 'Cajero 1';
+    const effectiveCashier = cashier || currentUser?.name || 'Turno Mañana';
     const total = Math.max(0, cartSubtotal - discount);
-    const change = paymentMethod === 'efectivo' ? Math.max(0, amountPaid - total) : 0;
+    const change = paymentMethod === 'efectivo' ? Number(Math.max(0, amountPaid - total).toFixed(2)) : 0;
+
+    if (paymentMethod === 'efectivo') {
+      const shiftCashSales = sales
+        .filter((s) => s.date >= cashShift.openedAt && s.paymentMethod === 'efectivo')
+        .reduce((sum, s) => sum + s.total, 0);
+      const totalEntradas = cashShift.movements
+        .filter((m) => m.type === 'entrada')
+        .reduce((sum, m) => sum + m.amount, 0);
+      const totalSalidas = cashShift.movements
+        .filter((m) => m.type === 'salida')
+        .reduce((sum, m) => sum + m.amount, 0);
+      const availableCashInDrawer = Number(
+        Math.max(0, cashShift.initialCash + shiftCashSales + totalEntradas - totalSalidas).toFixed(2)
+      );
+
+      if (amountPaid < total || change > availableCashInDrawer) {
+        if (settings.soundEnabled) {
+          try {
+            soundEffects.error();
+          } catch {}
+        }
+        return null;
+      }
+    }
 
     const nextFolio = sales.length > 0 ? Math.max(...sales.map((s) => s.folio)) + 1 : 1001;
 
     let targetCustomerName = undefined;
-    if (customerId) {
+    if (paymentMethod === 'fiado') {
+      if (!customerId) return null;
+      const cust = customers.find((c) => c.id === customerId);
+      if (!cust) return null;
+      const maxAllowedCredit = Math.min(5000, cust.creditLimit > 0 ? cust.creditLimit : 5000);
+      if (Number((cust.balance + total).toFixed(2)) > maxAllowedCredit) {
+        if (settings.soundEnabled) {
+          try {
+            soundEffects.error();
+          } catch {}
+        }
+        return null;
+      }
+      targetCustomerName = cust.name;
+    } else if (customerId) {
       const cust = customers.find((c) => c.id === customerId);
       if (cust) {
         targetCustomerName = cust.name;
@@ -684,8 +1076,6 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const formattedDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
       now.getDate()
     ).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-
-    const isCurrentlyOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
 
     const newSale: Sale = {
       id: `sale-${Date.now()}`,
@@ -700,9 +1090,7 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       change,
       customerId,
       customerName: targetCustomerName,
-      cashier: effectiveCashier,
-      syncedToSheets: false,
-      offlineRecorded: !isCurrentlyOnline
+      cashier: effectiveCashier
     };
 
     // 1. Deduct inventory stock
@@ -716,9 +1104,12 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       })
     );
 
-    // 2. If 'fiado', charge to customer balance and history
+    // 2. If 'fiado', charge to customer balance
     if (paymentMethod === 'fiado' && customerId) {
-      const summaryItems = cart.map((i) => `${i.quantity} ${i.product.unit} ${i.product.name}`).slice(0, 3).join(', ');
+      const summaryItems = cart
+        .map((i) => `${i.quantity} ${i.product.unit} ${i.product.name}`)
+        .slice(0, 3)
+        .join(', ');
       setCustomers((prev) =>
         prev.map((cust) => {
           if (cust.id === customerId) {
@@ -728,7 +1119,7 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               date: formattedDate,
               type: 'cargo' as const,
               amount: total,
-              note: `Venta Folio #${nextFolio} (${summaryItems}${cart.length > 3 ? '...' : ''})`,
+              note: `Ticket #${nextFolio} (${summaryItems}${cart.length > 3 ? '...' : ''})`,
               folio: nextFolio
             };
             return {
@@ -742,57 +1133,21 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       );
     }
 
-    // 3. Save sale in memory & state
+    // 3. Save sale
     setSales((prev) => [newSale, ...prev]);
 
-    // 4. Persist in IndexedDB offline queue and attempt immediate sync if online
-    enqueueOfflineSale(newSale)
-      .then(async () => {
-        await refreshOfflineQueue();
-
-        const spreadsheetId = localStorage.getItem('pos_google_sheets_id');
-        const token = await getAccessToken();
-
-        if (isCurrentlyOnline && spreadsheetId && token) {
-          try {
-            await appendSalesToSheet(token, spreadsheetId, [newSale]);
-            await markOfflineSalesSyncedBatch([newSale.id]);
-            setSales((prev) =>
-              prev.map((s) =>
-                s.id === newSale.id
-                  ? { ...s, syncedToSheets: true, syncedAt: new Date().toISOString() }
-                  : s
-              )
-            );
-            await refreshOfflineQueue();
-          } catch (syncErr: any) {
-            console.warn('Sync inmediato con Google Sheets falló (se mantendrá en cola IndexedDB):', syncErr);
-            await markOfflineSaleFailed(newSale.id, syncErr?.message || 'Error de conexión');
-            await refreshOfflineQueue();
-          }
-        }
-      })
-      .catch((err) => {
-        console.error('Error al persistir venta en cola local IndexedDB:', err);
-      });
-
-    // 5. Play success audio
     if (settings.soundEnabled) {
       soundEffects.cashSuccess();
     }
 
-    // 6. Clear cart
     setCart([]);
-
     return newSale;
   };
 
-  // Cancel / Refund sale
   const cancelSale = (saleId: string) => {
     const saleToCancel = sales.find((s) => s.id === saleId);
     if (!saleToCancel) return;
 
-    // Restore stock
     setProducts((prev) =>
       prev.map((prod) => {
         const cartItemsForProd = saleToCancel.items.filter((ci) => ci.product.id === prod.id);
@@ -802,7 +1157,6 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       })
     );
 
-    // If fiado, reverse debt
     if (saleToCancel.paymentMethod === 'fiado' && saleToCancel.customerId) {
       setCustomers((prev) =>
         prev.map((cust) => {
@@ -813,12 +1167,11 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               balance: newBalance,
               history: [
                 {
-                  id: `mov-${Date.now()}`,
-                  date: new Date().toISOString().slice(0, 16).replace('T', ' '),
-                  type: 'abono' as const,
+                  id: `mov-cancel-${Date.now()}`,
+                  date: new Date().toLocaleString('es-MX'),
+                  type: 'abono',
                   amount: saleToCancel.total,
-                  note: `Cancelación Venta Folio #${saleToCancel.folio}`,
-                  folio: saleToCancel.folio
+                  note: `Cancelación de Ticket #${saleToCancel.folio}`
                 },
                 ...cust.history
               ]
@@ -829,71 +1182,56 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       );
     }
 
-    // Remove from sales list
     setSales((prev) => prev.filter((s) => s.id !== saleId));
   };
 
-  // Reset all sales (e.g. from Dashboard or testing)
   const resetSales = (options?: { restoreStock?: boolean; resetShiftSales?: boolean }) => {
     const restoreStock = options?.restoreStock ?? false;
-    const resetShiftSales = options?.resetShiftSales ?? true;
+    const resetShiftSales = options?.resetShiftSales ?? false;
 
-    // 1. If restore stock requested, return sold quantities back to product inventory
     if (restoreStock && sales.length > 0) {
-      setProducts((prev) => {
-        const qtySoldMap: Record<string, number> = {};
-        sales.forEach((sale) => {
-          sale.items.forEach((item) => {
-            qtySoldMap[item.product.id] = (qtySoldMap[item.product.id] || 0) + item.quantity;
-          });
-        });
-
-        return prev.map((p) => {
-          const qtyToRestore = qtySoldMap[p.id];
-          if (qtyToRestore && qtyToRestore > 0) {
-            return {
-              ...p,
-              stock: Math.max(0, Number((p.stock + qtyToRestore).toFixed(3)))
-            };
-          }
-          return p;
+      const qtyByProduct: Record<string, number> = {};
+      sales.forEach((sale) => {
+        sale.items.forEach((item) => {
+          qtyByProduct[item.product.id] = (qtyByProduct[item.product.id] || 0) + item.quantity;
         });
       });
+
+      setProducts((prev) =>
+        prev.map((prod) => {
+          const toAdd = qtyByProduct[prod.id];
+          if (!toAdd) return prod;
+          return {
+            ...prod,
+            stock: Number((prod.stock + toAdd).toFixed(3))
+          };
+        })
+      );
     }
 
-    // 2. Clear sales state and persistent storage
     setSales([]);
-    localStorage.setItem(STORAGE_KEYS.SALES, JSON.stringify([]));
 
-    // 3. Reset sales in active cash shift if requested
     if (resetShiftSales) {
-      setCashShift((prev) => ({
-        ...prev,
-        sales: []
-      }));
+      setCashShift(createFreshDailyCashShift());
     }
-
-    // 4. Clear offline sync queue in IndexedDB
-    clearAllOfflineSales()
-      .then(() => refreshOfflineQueue())
-      .catch((err) => console.warn('Error al limpiar cola offline:', err));
   };
 
-  // Product CRUD
+  // Inventory CRUD
   const addProduct = (productData: Omit<Product, 'id'>) => {
-    const newProduct: Product = {
+    const newProd: Product = {
       ...productData,
       id: `prod-${Date.now()}`
     };
-    setProducts((prev) => [newProduct, ...prev]);
+    setProducts((prev) => [newProd, ...prev]);
   };
 
-  const updateProduct = (product: Product) => {
-    setProducts((prev) => prev.map((p) => (p.id === product.id ? product : p)));
+  const updateProduct = (updatedProduct: Product) => {
+    setProducts((prev) => prev.map((p) => (p.id === updatedProduct.id ? updatedProduct : p)));
   };
 
   const deleteProduct = (id: string) => {
     setProducts((prev) => prev.filter((p) => p.id !== id));
+    setCart((prev) => prev.filter((c) => c.product.id !== id));
   };
 
   const adjustStock = (id: string, quantityToAdd: number) => {
@@ -912,7 +1250,7 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setProducts(INITIAL_PRODUCTS);
     setCustomers(INITIAL_CUSTOMERS);
     setSales(INITIAL_SALES);
-    setCashShift(INITIAL_CASH_SHIFT);
+    setCashShift(createFreshDailyCashShift());
     setSettings(INITIAL_SETTINGS);
     setCart([]);
     localStorage.removeItem(STORAGE_KEYS.PRODUCTS);
@@ -924,8 +1262,10 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Customer Actions
   const addCustomer = (customerData: Omit<Customer, 'id' | 'balance' | 'history'>) => {
+    const clampedLimit = Math.min(5000, Math.max(50, Number(customerData.creditLimit) || 500));
     const newCustomer: Customer = {
       ...customerData,
+      creditLimit: clampedLimit,
       id: `cust-${Date.now()}`,
       balance: 0,
       history: []
@@ -964,28 +1304,54 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       })
     );
 
-    // Register cash entrance in current shift
-    addCashMovement('entrada', amount, `Abono a cuenta de cliente (${note || 'Fiado'})`);
+    addCashMovement('entrada', amount, `Abono de cliente (${note || 'Cuenta por cobrar'})`);
     if (settings.soundEnabled) {
       soundEffects.cashSuccess();
     }
   };
 
-  // Cash shift movements
-  const addCashMovement = (type: 'entrada' | 'salida', amount: number, reason: string) => {
+  const addCashMovement = (type: 'entrada' | 'salida', amount: number, reason: string): boolean => {
+    const cleanAmount = Number(amount.toFixed(2));
+    if (!cleanAmount || cleanAmount <= 0) return false;
+
+    if (type === 'salida') {
+      const shiftCashSales = sales
+        .filter((s) => s.date >= cashShift.openedAt && s.paymentMethod === 'efectivo')
+        .reduce((sum, s) => sum + s.total, 0);
+      const totalEntradas = cashShift.movements
+        .filter((m) => m.type === 'entrada')
+        .reduce((sum, m) => sum + m.amount, 0);
+      const totalSalidas = cashShift.movements
+        .filter((m) => m.type === 'salida')
+        .reduce((sum, m) => sum + m.amount, 0);
+      const availableCash = Number(
+        Math.max(0, cashShift.initialCash + shiftCashSales + totalEntradas - totalSalidas).toFixed(2)
+      );
+
+      if (cleanAmount > availableCash) {
+        if (settings.soundEnabled) {
+          try {
+            soundEffects.error();
+          } catch {}
+        }
+        return false;
+      }
+    }
+
     const now = new Date();
     const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const newMovement: CashMovement = {
       id: `mov-${Date.now()}`,
       time,
       type,
-      amount,
+      amount: cleanAmount,
       reason
     };
     setCashShift((prev) => ({
       ...prev,
       movements: [newMovement, ...prev.movements]
     }));
+    return true;
   };
 
   const closeShift = (countedCash: number) => {
@@ -1002,16 +1368,10 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const startNewShift = (initialCash: number) => {
-    const now = new Date();
-    const openedAt = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
-      now.getDate()
-    ).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const fresh = createFreshDailyCashShift();
     setCashShift({
-      id: `shift-${Date.now()}`,
-      openedAt,
-      initialCash,
-      movements: [],
-      status: 'open'
+      ...fresh,
+      initialCash
     });
   };
 
@@ -1046,11 +1406,78 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }));
   };
 
-  // User Authentication & Session Handlers
+  const verifyAdminOrKioskPin = (pin: string): boolean => {
+    const entered = pin.trim();
+    if (!entered) return false;
+    if (settings.kioskPin && settings.kioskPin.trim()) {
+      return entered === settings.kioskPin.trim();
+    }
+    const adminUser = users.find((u) => u.role === 'admin');
+    if (!adminUser) return false;
+    return hashStaffPin(adminUser.id, entered) === adminUser.pinHash;
+  };
+
+  // Master System Authentication (SHA-256 verification against MASTER_AUTH_CONFIG)
+  const masterLogin = (username: string, password: string) => {
+    const uHash = hashMasterUsername(username);
+    const pHash = hashMasterPassword(password);
+
+    if (uHash !== MASTER_AUTH_CONFIG.userHash || pHash !== MASTER_AUTH_CONFIG.passHash) {
+      return { success: false, error: 'Usuario o contraseña incorrectos.' };
+    }
+
+    const channel = hashCloudSyncChannel(username, password);
+    setSyncChannelId(channel);
+    setIsSystemAuthenticated(true);
+    try {
+      localStorage.setItem(MASTER_SESSION_KEY, '1');
+      sessionStorage.setItem(MASTER_SESSION_KEY, '1');
+      localStorage.setItem(SYNC_CHANNEL_STORAGE_KEY, channel);
+    } catch {}
+    const payload = buildCurrentPayload(Date.now());
+    writeOfflineDB({
+      version: 1,
+      updatedAt: payload.updatedAt,
+      isAuthenticated: true,
+      syncChannelId: channel,
+      pendingCount: pendingCountRef.current,
+      pendingSaleIds: payload.salesDelta.added.slice(0, 50).map((s) => s.id),
+      pendingMovementIds: (payload.cashShift.movements || []).slice(0, 50).map((m) => m.id),
+      products: payload.products,
+      salesDelta: payload.salesDelta,
+      customers: payload.customers,
+      cashShift: payload.cashShift,
+      settings: payload.settings
+    });
+    return { success: true };
+  };
+
+  const masterLogout = () => {
+    setIsSystemAuthenticated(false);
+    try {
+      localStorage.removeItem(MASTER_SESSION_KEY);
+      sessionStorage.removeItem(MASTER_SESSION_KEY);
+    } catch {}
+    const payload = buildCurrentPayload(Date.now());
+    writeOfflineDB({
+      version: 1,
+      updatedAt: payload.updatedAt,
+      isAuthenticated: false,
+      syncChannelId,
+      pendingCount: pendingCountRef.current,
+      pendingSaleIds: payload.salesDelta.added.slice(0, 50).map((s) => s.id),
+      pendingMovementIds: (payload.cashShift.movements || []).slice(0, 50).map((m) => m.id),
+      products: payload.products,
+      salesDelta: payload.salesDelta,
+      customers: payload.customers,
+      cashShift: payload.cashShift,
+      settings: payload.settings
+    });
+  };
+
+  // Shift PIN Authentication (SHA-256 verification)
   const login = (usernameOrId: string, pin: string) => {
     const trimmedInput = usernameOrId.trim().toLowerCase();
-    const trimmedPin = pin.trim();
-
     const user = users.find(
       (u) =>
         u.id === usernameOrId ||
@@ -1059,145 +1486,44 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
 
     if (!user) {
-      return { success: false, error: 'Usuario no encontrado. Verifica el nombre o regístrate.' };
+      return { success: false, error: 'Perfil no encontrado.' };
     }
 
-    if (user.pin !== trimmedPin) {
-      return { success: false, error: 'PIN o contraseña de acceso incorrecta.' };
+    if (hashStaffPin(user.id, pin) !== user.pinHash) {
+      return { success: false, error: 'PIN de acceso incorrecto.' };
     }
 
     const updatedUser: User = {
       ...user,
       lastLogin: new Date().toISOString().slice(0, 16).replace('T', ' ')
     };
-
     setCurrentUser(updatedUser);
-    setUsers((prev) => prev.map((u) => (u.id === updatedUser.id ? updatedUser : u)));
     try {
       localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify(updatedUser));
-    } catch {
-      // ignore
-    }
-    return { success: true };
-  };
-
-  const register = (data: {
-    username: string;
-    name: string;
-    role: 'admin' | 'cashier';
-    pin: string;
-    emoji?: string;
-    phone?: string;
-  }) => {
-    const trimmedUsername = data.username.trim().toLowerCase();
-    const trimmedName = data.name.trim();
-    const trimmedPin = data.pin.trim();
-
-    if (!trimmedUsername || trimmedUsername.length < 3) {
-      return { success: false, error: 'El nombre de usuario debe tener al menos 3 caracteres.' };
-    }
-    if (!trimmedName) {
-      return { success: false, error: 'El nombre completo es obligatorio.' };
-    }
-    if (!trimmedPin || trimmedPin.length < 4) {
-      return { success: false, error: 'El PIN de seguridad debe tener al menos 4 dígitos o caracteres.' };
-    }
-
-    const exists = users.some((u) => u.username.toLowerCase() === trimmedUsername);
-    if (exists) {
-      return { success: false, error: `El nombre de usuario "${trimmedUsername}" ya está registrado.` };
-    }
-
-    const newUser: User = {
-      id: `user-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      username: trimmedUsername,
-      name: trimmedName,
-      role: data.role,
-      pin: trimmedPin,
-      emoji: data.emoji || (data.role === 'admin' ? '👨‍💼' : '🧑‍💼'),
-      phone: data.phone?.trim() || '',
-      createdAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
-      lastLogin: new Date().toISOString().slice(0, 16).replace('T', ' ')
-    };
-
-    setUsers((prev) => [...prev, newUser]);
-    setCurrentUser(newUser);
-    try {
-      localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify(newUser));
-    } catch {
-      // ignore
-    }
+    } catch {}
     return { success: true };
   };
 
   const logout = () => {
-    setCurrentUser(null);
-    try {
-      localStorage.removeItem(STORAGE_KEYS.SESSION);
-    } catch {
-      // ignore
-    }
+    masterLogout();
   };
 
   const switchUser = (userId: string, pin: string) => {
     const target = users.find((u) => u.id === userId);
     if (!target) {
-      return { success: false, error: 'Usuario no encontrado.' };
+      return { success: false, error: 'Perfil no encontrado.' };
     }
-    if (target.pin !== pin.trim()) {
-      return { success: false, error: 'PIN o contraseña incorrecta para este usuario.' };
+    if (hashStaffPin(target.id, pin) !== target.pinHash) {
+      return { success: false, error: 'PIN de acceso incorrecto.' };
     }
     const updatedUser: User = {
       ...target,
       lastLogin: new Date().toISOString().slice(0, 16).replace('T', ' ')
     };
     setCurrentUser(updatedUser);
-    setUsers((prev) => prev.map((u) => (u.id === updatedUser.id ? updatedUser : u)));
     try {
       localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify(updatedUser));
-    } catch {
-      // ignore
-    }
-    return { success: true };
-  };
-
-  const updateUser = (updated: User) => {
-    setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
-    if (currentUser?.id === updated.id) {
-      setCurrentUser(updated);
-      try {
-        localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify(updated));
-      } catch {
-        // ignore
-      }
-    }
-  };
-
-  const deleteUser = (userId: string) => {
-    const target = users.find((u) => u.id === userId);
-    if (!target) return { success: false, error: 'Usuario no encontrado.' };
-
-    if (target.role === 'admin') {
-      const adminCount = users.filter((u) => u.role === 'admin').length;
-      if (adminCount <= 1) {
-        return { success: false, error: 'No es posible eliminar el único Administrador de la tienda.' };
-      }
-    }
-
-    setUsers((prev) => prev.filter((u) => u.id !== userId));
-    if (currentUser?.id === userId) {
-      const remaining = users.find((u) => u.id !== userId) || null;
-      setCurrentUser(remaining);
-      try {
-        if (remaining) {
-          localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify(remaining));
-        } else {
-          localStorage.removeItem(STORAGE_KEYS.SESSION);
-        }
-      } catch {
-        // ignore
-      }
-    }
+    } catch {}
     return { success: true };
   };
 
@@ -1244,26 +1570,23 @@ export const POSProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         highContrast,
         toggleHighContrast,
         setKioskMode,
-        isOnline,
-        pendingSyncCount,
-        isSyncingSheets,
-        lastSyncMessage,
-        syncPendingOfflineSales,
-        offlineQueueItems,
-        refreshOfflineQueue,
-        clearSyncedOfflineQueue,
+        verifyAdminOrKioskPin,
+        isSystemAuthenticated,
+        masterLogin,
+        masterLogout,
         currentUser,
         users,
         login,
-        register,
         logout,
         switchUser,
-        updateUser,
-        deleteUser,
         isAuthModalOpen,
         setIsAuthModalOpen,
         authModalMode,
-        setAuthModalMode
+        setAuthModalMode,
+        isOnline,
+        pendingSyncCount,
+        syncStatus,
+        syncNow
       }}
     >
       {children}

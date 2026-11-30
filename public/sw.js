@@ -1,5 +1,5 @@
-const CACHE_NAME = 'abarrotesiq-pos-v5';
-const ASSETS_TO_CACHE = ['./', './index.html', './manifest.webmanifest'];
+const CACHE_NAME = 'abarrotesiq-pos-v19';
+const ASSETS_TO_CACHE = ['./', './index.html', './manifest.webmanifest', './assets/app.js', './assets/app.css', './assets/tailwind-browser.js'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

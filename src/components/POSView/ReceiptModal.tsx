@@ -403,18 +403,6 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ sale, onClose }) => 
               </div>
             )}
 
-            {/* Código QR al final del ticket con el link de contacto de la tienda */}
-            {(settings.showQrOnTicket ?? true) && (
-              <div className="ticket-qr-section py-2.5 text-center border-b border-dashed border-black flex flex-col items-center">
-                <ThermalQRCode
-                  value={contactUrl}
-                  size={paperWidth === '80mm' ? 110 : 88}
-                  label="ESCANEA PARA ATENCIÓN O PEDIDOS"
-                  sublabel={displayContactText}
-                />
-              </div>
-            )}
-
             {/* Footer Message */}
             <div className="ticket-footer-box pt-2.5 text-center text-[10px] space-y-1 leading-snug">
               {settings.ticketFooter && (

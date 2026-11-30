@@ -21,3 +21,16 @@ data/clean/*.db
 __pycache__/
 .venv/
 venv/
+
+# Artefactos pesados de compilación nativa (Windows .exe y Android .apk)
+.native-stage-win/
+native-win/webview2/
+release-win/
+release-apk/
+android/.gradle/
+android/build/
+android/app/build/
+android/capacitor-cordova-android-plugins/build/
+android/local.properties
+*.apk
+*.aab

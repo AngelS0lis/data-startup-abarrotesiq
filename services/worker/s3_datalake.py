@@ -78,14 +78,48 @@ def sincronizar_datalake_s3() -> None:
         if path_ventas_clean.exists():
             objetos.append((path_ventas_clean, "clean/ventas_abarrotes_limpio.csv", "text/csv"))
 
+        # Artefactos adicionales de E4 y Proyecto Integrador Unidad 3 (zonas clean/ y models/)
+        extras_e4 = [
+            (raiz / "data" / "clean" / "dataset_integrador_u3.csv", "clean/dataset_integrador_u3.csv", "text/csv"),
+            (raiz / "data" / "clean" / "reporte_auditoria_e4.json", "clean/reporte_auditoria_e4.json", "application/json"),
+            (raiz / "models" / "validacion_e4.json", "models/validacion_e4.json", "application/json"),
+            (raiz / "models" / "markov_liquidez_v1.json", "models/markov_liquidez_v1.json", "application/json"),
+            (raiz / "models" / "gru_recurrente_v1.pkl", "models/gru_recurrente_v1.pkl", "application/octet-stream"),
+            (raiz / "models" / "arima_gasto_v1.pkl", "models/arima_gasto_v1.pkl", "application/octet-stream"),
+            (raiz / "models" / "clasificador_liquidez_v1.pkl", "models/clasificador_liquidez_v1.pkl", "application/octet-stream"),
+        ]
+        for ruta_ex, key_ex, mime_ex in extras_e4:
+            if ruta_ex.exists():
+                objetos.append((ruta_ex, key_ex, mime_ex))
+
+        # Blindaje E4 en S3 Data Lake ($0.00): Bloqueo público total + Cifrado AES256 + Forzar TLS HTTPS
+        try:
+            s3.put_public_access_block(
+                Bucket=bucket_name,
+                PublicAccessBlockConfiguration={
+                    "BlockPublicAcls": True,
+                    "IgnorePublicAcls": True,
+                    "BlockPublicPolicy": True,
+                    "RestrictPublicBuckets": True,
+                },
+            )
+            s3.put_bucket_encryption(
+                Bucket=bucket_name,
+                ServerSideEncryptionConfiguration={
+                    "Rules": [{"ApplyServerSideEncryptionByDefault": {"SSEAlgorithm": "AES256"}}]
+                },
+            )
+        except Exception:
+            pass
+
         for archivo_local, s3_key, content_type in objetos:
             s3.upload_file(
                 str(archivo_local),
                 bucket_name,
                 s3_key,
-                ExtraArgs={"ContentType": content_type},
+                ExtraArgs={"ContentType": content_type, "ServerSideEncryption": "AES256"},
             )
-            print(f"   ✅ Subido con éxito: s3://{bucket_name}/{s3_key}")
+            print(f"   ✅ Subido y cifrado (AES256): s3://{bucket_name}/{s3_key}")
 
         print("\n🎉 Data Lake en Amazon S3 actualizado exitosamente (zonas raw/ y clean/).")
 

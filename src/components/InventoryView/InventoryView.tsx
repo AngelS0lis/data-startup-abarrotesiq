@@ -48,7 +48,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onOpenGoogleSheets
   const [salePrice, setSalePrice] = useState<string>('20.00');
   const [stock, setStock] = useState<string>('20');
   const [minStock, setMinStock] = useState<string>('5');
-  const [unit, setUnit] = useState<'pza' | 'kg' | 'paq' | 'litro'>('pza');
+  const [unit, setUnit] = useState<'pza' | 'kg' | 'paq' | 'litro' | 'vaso'>('pza');
   const [isBulk, setIsBulk] = useState<boolean>(false);
   const [iconType, setIconType] = useState<'image' | 'emoji'>('image');
   const [emoji, setEmoji] = useState<string>('📦');
@@ -102,7 +102,15 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onOpenGoogleSheets
 
   const openNewProductModal = () => {
     setEditingProduct(null);
-    setCode(`7501${Math.floor(10000000 + Math.random() * 90000000)}`);
+    // Encontrar el último código interno secuencial (códigos cortos < 1,000,000) y sumar +1
+    const maxCustomCode = products.reduce((maxVal, prod) => {
+      if (/^\d+$/.test(prod.code) && prod.code.length <= 6) {
+        const num = parseInt(prod.code, 10);
+        if (!isNaN(num) && num > maxVal) return num;
+      }
+      return maxVal;
+    }, 100);
+    setCode(String(maxCustomCode + 1));
     setName('');
     setCategory('despensa');
     setCostPrice('15.00');
@@ -274,19 +282,6 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onOpenGoogleSheets
               </option>
             ))}
           </select>
-
-          {/* Google Sheets sync button */}
-          {onOpenGoogleSheets && (
-            <button
-              type="button"
-              onClick={onOpenGoogleSheets}
-              className="py-2 px-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold text-xs sm:text-sm rounded-xl flex items-center gap-1.5 transition-colors shrink-0 shadow-xs"
-              title="Sincronizar inventario con Google Sheets"
-            >
-              <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-              <span className="hidden md:inline">Google Sheets</span>
-            </button>
-          )}
 
           {/* Add product button */}
           <button
@@ -468,9 +463,21 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onOpenGoogleSheets
               <input
                 type="number"
                 step="1"
+                min="-500"
+                max="5000"
                 autoFocus
                 value={adjustQtyInput}
-                onChange={(e) => setAdjustQtyInput(e.target.value)}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  if (raw === '' || raw === '-') {
+                    setAdjustQtyInput(raw);
+                    return;
+                  }
+                  const num = parseFloat(raw);
+                  if (!isNaN(num)) {
+                    setAdjustQtyInput(String(Math.min(5000, Math.max(-500, num))));
+                  }
+                }}
                 className="w-full text-xl font-bold font-mono py-2 px-3 border border-slate-300 rounded-xl"
               />
             </div>
@@ -497,7 +504,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onOpenGoogleSheets
               <button
                 type="button"
                 onClick={() => {
-                  const qty = parseFloat(adjustQtyInput) || 0;
+                  const qty = Math.min(5000, Math.max(-500, parseFloat(adjustQtyInput) || 0));
                   if (qty !== 0) adjustStock(adjustingProductId, qty);
                   setAdjustingProductId(null);
                 }}
@@ -589,9 +596,15 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onOpenGoogleSheets
                     type="number"
                     step="0.5"
                     min="0"
+                    max="20000"
                     required
                     value={costPrice}
-                    onChange={(e) => setCostPrice(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === '') { setCostPrice(''); return; }
+                      const num = parseFloat(val);
+                      setCostPrice(isNaN(num) ? '' : String(Math.min(20000, Math.max(0, num))));
+                    }}
                     className="w-full p-2 bg-white border border-slate-300 rounded-lg text-sm font-mono"
                   />
                 </div>
@@ -602,10 +615,16 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onOpenGoogleSheets
                   <input
                     type="number"
                     step="0.5"
-                    min="0"
+                    min="0.5"
+                    max="20000"
                     required
                     value={salePrice}
-                    onChange={(e) => setSalePrice(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === '') { setSalePrice(''); return; }
+                      const num = parseFloat(val);
+                      setSalePrice(isNaN(num) ? '' : String(Math.min(20000, Math.max(0, num))));
+                    }}
                     className="w-full p-2 bg-white border border-slate-300 rounded-lg text-sm font-mono font-bold text-emerald-700"
                   />
                 </div>
@@ -629,9 +648,15 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onOpenGoogleSheets
                     type="number"
                     step="0.1"
                     min="0"
+                    max="5000"
                     required
                     value={stock}
-                    onChange={(e) => setStock(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === '') { setStock(''); return; }
+                      const num = parseFloat(val);
+                      setStock(isNaN(num) ? '' : String(Math.min(5000, Math.max(0, num))));
+                    }}
                     className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-mono"
                   />
                 </div>
@@ -643,9 +668,15 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onOpenGoogleSheets
                     type="number"
                     step="0.1"
                     min="0"
+                    max="5000"
                     required
                     value={minStock}
-                    onChange={(e) => setMinStock(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === '') { setMinStock(''); return; }
+                      const num = parseFloat(val);
+                      setMinStock(isNaN(num) ? '' : String(Math.min(5000, Math.max(0, num))));
+                    }}
                     className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-mono"
                   />
                 </div>
@@ -653,13 +684,14 @@ export const InventoryView: React.FC<InventoryViewProps> = ({ onOpenGoogleSheets
                   <label className="block text-xs font-bold text-slate-700 mb-1">Unidad:</label>
                   <select
                     value={unit}
-                    onChange={(e) => setUnit(e.target.value as 'pza' | 'kg' | 'paq' | 'litro')}
+                    onChange={(e) => setUnit(e.target.value as 'pza' | 'kg' | 'paq' | 'litro' | 'vaso')}
                     className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm"
                   >
                     <option value="pza">Pieza (pza)</option>
-                    <option value="kg">Kilo (kg)</option>
+                    <option value="kg">Kilo / Granel (kg)</option>
+                    <option value="vaso">Vaso (vaso)</option>
                     <option value="paq">Paquete (paq)</option>
-                    <option value="litro">Litro (l)</option>
+                    <option value="litro">Litro (litro)</option>
                   </select>
                 </div>
               </div>

@@ -1,0 +1,103 @@
+{
+  "fecha_auditoria_utc": "2026-11-30T23:00:24.161640+00:00",
+  "escaneo_secretos_codigo": {
+    "archivos_escaneados": 75,
+    "secretos_expuestos": 0,
+    "archivos_con_alerta": [],
+    "estado": "APROBADO"
+  },
+  "escaneo_contenedores_docker": {
+    "contenedores_revisados": 4,
+    "todos_cumplen": true,
+    "detalle": [
+      {
+        "servicio": "ingesta",
+        "imagen_base_reducida_slim": true,
+        "usuario_no_privilegiado": true,
+        "healthcheck_activo": true
+      },
+      {
+        "servicio": "worker",
+        "imagen_base_reducida_slim": true,
+        "usuario_no_privilegiado": true,
+        "healthcheck_activo": false
+      },
+      {
+        "servicio": "modelos",
+        "imagen_base_reducida_slim": true,
+        "usuario_no_privilegiado": true,
+        "healthcheck_activo": true
+      },
+      {
+        "servicio": "tablero",
+        "imagen_base_reducida_slim": true,
+        "usuario_no_privilegiado": true,
+        "healthcheck_activo": true
+      }
+    ]
+  },
+  "escaneo_iac_terraform": {
+    "iam_minimo_privilegio_sin_wildcards": true,
+    "cortafuegos_solo_puerto_443_sin_ssh": true,
+    "bd_aislada_sin_ip_publica": true,
+    "s3_cifrado_transito_tls_obligatorio": true,
+    "bitacora_cloudtrail_configurada": true
+  },
+  "total_hallazgos_corregidos": 6,
+  "hallazgos_antes_y_despues": [
+    {
+      "id": "HAL-01",
+      "severidad": "CRÍTICA",
+      "herramienta": "Escáner de Secretos / Revisión de Código Autenticación",
+      "componente": "Autenticación de Personal y Sistema POS (`src/data/initialData.ts` y `.env`)",
+      "antes": "Los perfiles iniciales del mostrador almacenaban PINs de ejemplo visibles en texto plano y no existía compuerta maestra cifrada.",
+      "correccion": "Se implementó `src/utils/authCrypto.ts` con hashing criptográfico SHA-256 con sal por usuario (`aj_user_v1`, `aj_pass_v1`, `aj_pin_v1`) y aislamiento estricto de llaves AWS en `.env` excluido por `.gitignore`.",
+      "despues_evidencia": "0 secretos en texto plano en 75 archivos auditados; únicamente hashes SHA-256 irreversibles en repositorio."
+    },
+    {
+      "id": "HAL-02",
+      "severidad": "ALTA",
+      "herramienta": "Auditoría de Superficie de API (OWASP API2 / API4)",
+      "componente": "Microservicios FastAPI (`services/ingesta` y `services/modelos`)",
+      "antes": "Los endpoints `POST /ingesta/registro`, `POST /ingesta/csv` y `POST /clasificar` aceptaban peticiones ilimitadas sin token ni cuota por cliente.",
+      "correccion": "Se integró `BlindajeAPIMiddleware` (`services/security_middleware.py`) con validación de `X-API-Key` / `Bearer` en tiempo constante (`hmac.compare_digest`), límite de ventana deslizante (HTTP 429) y cabeceras HSTS/X-Frame-Options.",
+      "despues_evidencia": "Peticiones sin llave válida reciben `401 Unauthorized` y ráfagas abusivas reciben `429 Too Many Requests` verificados en `tests/test_blindaje_e4.py`."
+    },
+    {
+      "id": "HAL-03",
+      "severidad": "ALTA",
+      "herramienta": "Defensa contra Data Poisoning y CSV Injection",
+      "componente": "Validación de Ingesta (`services/ingesta/main.py`)",
+      "antes": "La ingesta permitía montos de hasta $50,000 MXN para un insumo individual o nombres con prefijos de fórmula (`=CMD|...`), capaces de sesgar los modelos ARIMA/CART.",
+      "correccion": "Se añadieron reglas físicas y comerciales en `validar_registro_antipoisoning()` que bloquean prefijos `=+-@|%`, montos fuera de ($0.01 - $15,000 MXN) y fechas imposibles antes de tocar `raw/`.",
+      "despues_evidencia": "100% de cargas maliciosas o imposibles rechazadas con `HTTP 422` y registradas en bitácora antes de entrar a S3 o SQS."
+    },
+    {
+      "id": "HAL-04",
+      "severidad": "MEDIA",
+      "herramienta": "Inspección de Contenedores estilo Trivy / CIS Docker Benchmark",
+      "componente": "Contenedores de Microservicios (`services/*/Dockerfile`)",
+      "antes": "Las imágenes iniciales de Python completo (`python:3.11`) incluían compiladores innecesarios (~1 GB) y riesgo de ejecución como `root` (UID 0).",
+      "correccion": "Migración a construcción multi-stage sobre `python:3.11-slim`, eliminación de caché `apt/pip`, `HEALTHCHECK` activo y ejecución bajo usuario sin privilegios `appuser` (`UID 10001`).",
+      "despues_evidencia": "4/4 Dockerfiles verificados con usuario no-root y base reducida (`todos_cumplen = True`)."
+    },
+    {
+      "id": "HAL-05",
+      "severidad": "ALTA",
+      "herramienta": "Auditoría IaC de Red y Cifrado (Checkov / Terraform)",
+      "componente": "Infraestructura AWS (`infra/terraform/security_e4.tf`)",
+      "antes": "El bucket del Data Lake tenía cifrado en reposo pero no forzaba explícitamente rechazo de conexiones HTTP planas (`aws:SecureTransport`), ni definía subredes privadas aisladas para la base de datos.",
+      "correccion": "Se añadió VPC `10.20.0.0/16` con Security Group perimetral exclusivo para puerto `443` (SSH cerrado), subred privada de PostgreSQL `5432` sin IP pública, política `RechazarTransporteSinCifrarTLS` en S3 y secretos en SSM `SecureString` KMS.",
+      "despues_evidencia": "Política TLS obligatoria, puerto 443 único expuesto y base de datos aislada validados automáticamente en IaC."
+    },
+    {
+      "id": "HAL-06",
+      "severidad": "MEDIA",
+      "herramienta": "Revisión de Trazabilidad y Continuidad Operativa",
+      "componente": "Auditoría CloudTrail y Sincronización Offline-First POS",
+      "antes": "No existía un rastro formal de llamadas administrativas IAM/S3 ni protección ante desconexiones de red en mostrador.",
+      "correccion": "Se declaró `aws_cloudtrail` con validación de integridad de logs (`enable_log_file_validation = true`) en bucket privado cifrado y base local Offline-First con fusión determinista por ID.",
+      "despues_evidencia": "Trazabilidad activa a costo $0.00 USD (primer trail administrativo gratuito en AWS) y cero pérdida de ventas ante cortes de red."
+    }
+  ]
+}

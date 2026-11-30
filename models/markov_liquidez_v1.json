@@ -1,0 +1,86 @@
+{
+  "estados": [
+    "S0: Caja Holgada (<40%)",
+    "S1: Presión Moderada (40%-50%)",
+    "S2: Alerta de Liquidez (>50%)"
+  ],
+  "conteos_transiciones_reales": [
+    [
+      17,
+      13,
+      11
+    ],
+    [
+      19,
+      17,
+      10
+    ],
+    [
+      6,
+      16,
+      12
+    ]
+  ],
+  "total_transiciones_observadas": 121,
+  "matriz_transicion_P": [
+    [
+      0.4146,
+      0.3171,
+      0.2683
+    ],
+    [
+      0.413,
+      0.3696,
+      0.2174
+    ],
+    [
+      0.1765,
+      0.4706,
+      0.3529
+    ]
+  ],
+  "estado_ultimo_dia": "S0: Caja Holgada (<40%)",
+  "prediccion_n_pasos": [
+    {
+      "pasos_dias": 1,
+      "prob_holgada_pct": 41.46,
+      "prob_moderada_pct": 31.71,
+      "prob_alerta_pct": 26.83
+    },
+    {
+      "pasos_dias": 2,
+      "prob_holgada_pct": 35.02,
+      "prob_moderada_pct": 37.49,
+      "prob_alerta_pct": 27.49
+    },
+    {
+      "pasos_dias": 3,
+      "prob_holgada_pct": 34.86,
+      "prob_moderada_pct": 37.89,
+      "prob_alerta_pct": 27.25
+    },
+    {
+      "pasos_dias": 7,
+      "prob_holgada_pct": 34.92,
+      "prob_moderada_pct": 37.87,
+      "prob_alerta_pct": 27.2
+    },
+    {
+      "pasos_dias": 14,
+      "prob_holgada_pct": 34.92,
+      "prob_moderada_pct": 37.87,
+      "prob_alerta_pct": 27.2
+    },
+    {
+      "pasos_dias": 30,
+      "prob_holgada_pct": 34.92,
+      "prob_moderada_pct": 37.87,
+      "prob_alerta_pct": 27.2
+    }
+  ],
+  "distribucion_estacionaria_pct": {
+    "S0: Caja Holgada (<40%)": 34.92,
+    "S1: Presión Moderada (40%-50%)": 37.87,
+    "S2: Alerta de Liquidez (>50%)": 27.2
+  }
+}

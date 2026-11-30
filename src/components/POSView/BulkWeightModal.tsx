@@ -1,20 +1,27 @@
 import React, { useState } from 'react';
-import { Scale, X, Check, DollarSign, Weight } from 'lucide-react';
+import { Scale, X, Check, DollarSign, Weight, AlertTriangle } from 'lucide-react';
 import { Product } from '../../types';
 
 interface BulkWeightModalProps {
   product: Product;
+  maxAvailableStock?: number;
   onConfirm: (quantity: number, isBulk: boolean, bulkAmountInPesos?: number) => void;
   onClose: () => void;
 }
 
 export const BulkWeightModal: React.FC<BulkWeightModalProps> = ({
   product,
+  maxAvailableStock,
   onConfirm,
   onClose
 }) => {
+  const availableStock = Number(
+    Math.max(0, maxAvailableStock !== undefined ? maxAvailableStock : product.stock).toFixed(3)
+  );
   const [mode, setMode] = useState<'money' | 'weight'>('weight');
-  const [weightInput, setWeightInput] = useState<string>('0.500');
+  const [weightInput, setWeightInput] = useState<string>(() =>
+    availableStock > 0 && availableStock < 0.5 ? availableStock.toFixed(3) : '0.500'
+  );
   const [moneyInput, setMoneyInput] = useState<string>('20.00');
 
   const pricePerKg = product.salePrice;
@@ -26,7 +33,13 @@ export const BulkWeightModal: React.FC<BulkWeightModalProps> = ({
   const calculatedTotalFromWeight = parsedWeight * pricePerKg;
   const calculatedWeightFromMoney = pricePerKg > 0 ? parsedMoney / pricePerKg : 0;
 
+  const requestedWeight = Number(
+    (mode === 'weight' ? parsedWeight : calculatedWeightFromMoney).toFixed(3)
+  );
+  const exceedsStock = requestedWeight > availableStock;
+
   const handleConfirm = () => {
+    if (availableStock <= 0 || exceedsStock) return;
     if (mode === 'weight') {
       if (parsedWeight <= 0) return;
       onConfirm(parsedWeight, true);
@@ -51,6 +64,10 @@ export const BulkWeightModal: React.FC<BulkWeightModalProps> = ({
                 Precio por {product.unit}:{' '}
                 <span className="text-emerald-400 font-mono font-semibold">
                   ${pricePerKg.toFixed(2)}
+                </span>
+                {' · '}Disp:{' '}
+                <span className="text-amber-300 font-mono font-semibold">
+                  {availableStock} {product.unit}
                 </span>
               </p>
             </div>
@@ -100,7 +117,7 @@ export const BulkWeightModal: React.FC<BulkWeightModalProps> = ({
                 <label className="block text-xs font-semibold text-slate-600 mb-1.5 uppercase tracking-wider">
                   Ingresar peso en kilogramos:
                 </label>
-                <div className="relative">
+                <div className="flex items-stretch bg-slate-50 border-2 border-slate-300 rounded-xl focus-within:border-emerald-500 focus-within:bg-white overflow-hidden">
                   <input
                     type="number"
                     step="0.05"
@@ -108,11 +125,11 @@ export const BulkWeightModal: React.FC<BulkWeightModalProps> = ({
                     autoFocus
                     value={weightInput}
                     onChange={(e) => setWeightInput(e.target.value)}
-                    className="w-full text-2xl font-bold font-mono py-2.5 px-4 bg-slate-50 border-2 border-slate-300 rounded-xl focus:border-emerald-500 focus:bg-white focus:outline-hidden text-slate-800"
+                    className="w-full min-w-0 text-2xl font-bold font-mono py-2.5 pl-4 pr-2 bg-transparent focus:outline-hidden text-slate-800"
                     placeholder="0.500"
                   />
-                  <span className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 font-semibold">
-                    kg
+                  <span className="px-4 flex items-center justify-center bg-slate-100 border-l border-slate-200 text-slate-500 font-bold text-sm shrink-0 select-none">
+                    {product.unit}
                   </span>
                 </div>
               </div>
@@ -215,6 +232,32 @@ export const BulkWeightModal: React.FC<BulkWeightModalProps> = ({
             </div>
           )}
 
+          {exceedsStock && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
+                <span>
+                  Supera el inventario disponible ({availableStock} {product.unit}).
+                </span>
+              </div>
+              {availableStock > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (mode === 'weight') {
+                      setWeightInput(availableStock.toFixed(3));
+                    } else {
+                      setMoneyInput((availableStock * pricePerKg).toFixed(2));
+                    }
+                  }}
+                  className="px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold shrink-0 cursor-pointer"
+                >
+                  Máx ({availableStock} {product.unit})
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Action Buttons */}
           <div className="flex items-center gap-3 pt-2">
             <button
@@ -226,8 +269,13 @@ export const BulkWeightModal: React.FC<BulkWeightModalProps> = ({
             </button>
             <button
               type="button"
+              disabled={availableStock <= 0 || exceedsStock || requestedWeight <= 0}
               onClick={handleConfirm}
-              className="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition-colors flex items-center justify-center gap-2 shadow-sm text-sm"
+              className={`flex-1 py-2.5 px-4 rounded-xl font-bold transition-colors flex items-center justify-center gap-2 shadow-sm text-sm ${
+                availableStock <= 0 || exceedsStock || requestedWeight <= 0
+                  ? 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'
+                  : 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer'
+              }`}
             >
               <Check className="w-4 h-4" />
               <span>Agregar al Ticket</span>

@@ -154,15 +154,6 @@ export function generateAsciiThermalTicket(
   lines.push(centerText(`NO. TICKET: ${sale.folio}`, columns));
   lines.push('');
 
-  // Store Contact QR / Web link
-  const contactLink = settings.contactUrl || (settings.phone ? `wa.me/52${settings.phone.replace(/\D/g, '')}` : '');
-  if (contactLink) {
-    lines.push(centerText('[CODIGO QR DE CONTACTO]', columns));
-    lines.push(centerText('ATENCION Y PEDIDOS POR WHATSAPP:', columns));
-    lines.push(centerText(contactLink, columns));
-    lines.push('');
-  }
-
   // Footer message
   if (settings.ticketFooter) {
     lines.push(centerText(settings.ticketFooter, columns));

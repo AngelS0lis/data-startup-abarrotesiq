@@ -1,0 +1,1124 @@
+{
+  "generado_utc": "2026-11-30T22:56:22.117586+00:00",
+  "dataset": {
+    "negocio": "Abarrotes 'Judith'",
+    "registros_entregas_proveedores": 1568,
+    "tickets_ventas_pos": 8499,
+    "lineas_ventas_pos": 19237,
+    "jornadas_diarias": 122,
+    "venta_promedio_diaria_mxn": 6009.94,
+    "gasto_promedio_diario_mxn": 2696.4,
+    "ganancia_neta_promedio_mxn": 3313.55
+  },
+  "clasificacion_u3": {
+    "n_total": 1568,
+    "n_train": 1254,
+    "n_test": 314,
+    "proporcion_positiva_pct": 24.94,
+    "variables_numericas": [
+      "unidades",
+      "precio_unitario",
+      "frecuencia_proveedor",
+      "venta_dia_pos",
+      "tickets_dia_pos",
+      "dia_mes",
+      "dia_semana_num",
+      "es_quincena_int"
+    ],
+    "variables_categoricas": [
+      "categoria",
+      "turno"
+    ],
+    "modelo_campeon": "Árbol de Decisión (CART, depth=4)",
+    "tabla_comparativa": [
+      {
+        "modelo": "Baseline Mayoritario",
+        "es_baseline": true,
+        "accuracy": 78.98,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1_score": 0.0,
+        "roc_auc": 0.5,
+        "cv5_f1_mean": 0.0,
+        "cv5_f1_std": 0.0,
+        "f1_ic95": [
+          0.0,
+          0.0
+        ],
+        "matriz_confusion": [
+          [
+            248,
+            0
+          ],
+          [
+            66,
+            0
+          ]
+        ],
+        "tn": 248,
+        "fp": 0,
+        "fn": 66,
+        "tp": 0
+      },
+      {
+        "modelo": "Regresión Logística (Baseline ML)",
+        "es_baseline": true,
+        "accuracy": 95.86,
+        "precision": 92.06,
+        "recall": 87.88,
+        "f1_score": 89.92,
+        "roc_auc": 0.9874,
+        "cv5_f1_mean": 92.55,
+        "cv5_f1_std": 1.31,
+        "f1_ic95": [
+          83.67,
+          94.21
+        ],
+        "matriz_confusion": [
+          [
+            243,
+            5
+          ],
+          [
+            8,
+            58
+          ]
+        ],
+        "tn": 243,
+        "fp": 5,
+        "fn": 8,
+        "tp": 58
+      },
+      {
+        "modelo": "Naive Bayes (GaussianNB)",
+        "es_baseline": false,
+        "accuracy": 78.98,
+        "precision": 50.0,
+        "recall": 77.27,
+        "f1_score": 60.71,
+        "roc_auc": 0.8454,
+        "cv5_f1_mean": 66.75,
+        "cv5_f1_std": 7.97,
+        "f1_ic95": [
+          51.23,
+          69.89
+        ],
+        "matriz_confusion": [
+          [
+            197,
+            51
+          ],
+          [
+            15,
+            51
+          ]
+        ],
+        "tn": 197,
+        "fp": 51,
+        "fn": 15,
+        "tp": 51
+      },
+      {
+        "modelo": "KNN (k=7 Vecinos)",
+        "es_baseline": false,
+        "accuracy": 88.85,
+        "precision": 82.98,
+        "recall": 59.09,
+        "f1_score": 69.03,
+        "roc_auc": 0.901,
+        "cv5_f1_mean": 72.98,
+        "cv5_f1_std": 4.57,
+        "f1_ic95": [
+          58.87,
+          78.27
+        ],
+        "matriz_confusion": [
+          [
+            240,
+            8
+          ],
+          [
+            27,
+            39
+          ]
+        ],
+        "tn": 240,
+        "fp": 8,
+        "fn": 27,
+        "tp": 39
+      },
+      {
+        "modelo": "SVM (Kernel RBF, C=2.0)",
+        "es_baseline": false,
+        "accuracy": 93.95,
+        "precision": 88.52,
+        "recall": 81.82,
+        "f1_score": 85.04,
+        "roc_auc": 0.9862,
+        "cv5_f1_mean": 90.59,
+        "cv5_f1_std": 1.96,
+        "f1_ic95": [
+          78.41,
+          90.49
+        ],
+        "matriz_confusion": [
+          [
+            241,
+            7
+          ],
+          [
+            12,
+            54
+          ]
+        ],
+        "tn": 241,
+        "fp": 7,
+        "fn": 12,
+        "tp": 54
+      },
+      {
+        "modelo": "Árbol de Decisión (CART, depth=4)",
+        "es_baseline": false,
+        "accuracy": 98.09,
+        "precision": 95.45,
+        "recall": 95.45,
+        "f1_score": 95.45,
+        "roc_auc": 0.9901,
+        "cv5_f1_mean": 96.23,
+        "cv5_f1_std": 1.87,
+        "f1_ic95": [
+          91.94,
+          98.5
+        ],
+        "matriz_confusion": [
+          [
+            245,
+            3
+          ],
+          [
+            3,
+            63
+          ]
+        ],
+        "tn": 245,
+        "fp": 3,
+        "fn": 3,
+        "tp": 63
+      }
+    ],
+    "importancia_variables": [
+      {
+        "variable": "unidades",
+        "importancia": 78.34
+      },
+      {
+        "variable": "precio_unitario",
+        "importancia": 15.53
+      },
+      {
+        "variable": "frecuencia_proveedor",
+        "importancia": 6.14
+      }
+    ],
+    "analisis_slices_categoria": [
+      {
+        "categoria": "Bebidas y Garrafones",
+        "muestras": 17,
+        "errores": 0,
+        "exactitud_slice_pct": 100.0
+      },
+      {
+        "categoria": "Botanas y Dulcería",
+        "muestras": 10,
+        "errores": 2,
+        "exactitud_slice_pct": 80.0
+      },
+      {
+        "categoria": "Frijoles y Básicos",
+        "muestras": 73,
+        "errores": 0,
+        "exactitud_slice_pct": 100.0
+      },
+      {
+        "categoria": "Frutas y Verduras",
+        "muestras": 34,
+        "errores": 0,
+        "exactitud_slice_pct": 100.0
+      },
+      {
+        "categoria": "Lácteos y Carnes Frías",
+        "muestras": 16,
+        "errores": 2,
+        "exactitud_slice_pct": 87.5
+      },
+      {
+        "categoria": "Otros Abarrotes e Insumos",
+        "muestras": 8,
+        "errores": 0,
+        "exactitud_slice_pct": 100.0
+      },
+      {
+        "categoria": "Panadería y Bolillo",
+        "muestras": 51,
+        "errores": 1,
+        "exactitud_slice_pct": 98.04
+      },
+      {
+        "categoria": "Tortillería y Masa",
+        "muestras": 105,
+        "errores": 1,
+        "exactitud_slice_pct": 99.05
+      }
+    ],
+    "curvas_roc": {
+      "Baseline Mayoritario": {
+        "fpr": [
+          0.0,
+          1.0
+        ],
+        "tpr": [
+          0.0,
+          1.0
+        ],
+        "auc": 0.5
+      },
+      "Regresión Logística (Baseline ML)": {
+        "fpr": [
+          0.0,
+          0.0,
+          0.0,
+          0.004032258064516129,
+          0.004032258064516129,
+          0.012096774193548387,
+          0.012096774193548387,
+          0.020161290322580645,
+          0.020161290322580645,
+          0.028225806451612902,
+          0.028225806451612902,
+          0.04032258064516129,
+          0.04032258064516129,
+          0.125,
+          0.125,
+          0.29435483870967744,
+          0.29435483870967744,
+          1.0
+        ],
+        "tpr": [
+          0.0,
+          0.015151515151515152,
+          0.5606060606060606,
+          0.5606060606060606,
+          0.5757575757575758,
+          0.5757575757575758,
+          0.8787878787878788,
+          0.8787878787878788,
+          0.9090909090909091,
+          0.9090909090909091,
+          0.9545454545454546,
+          0.9545454545454546,
+          0.9696969696969697,
+          0.9696969696969697,
+          0.9848484848484849,
+          0.9848484848484849,
+          1.0,
+          1.0
+        ],
+        "auc": 0.9874
+      },
+      "Naive Bayes (GaussianNB)": {
+        "fpr": [
+          0.0,
+          0.0,
+          0.004032258064516129,
+          0.004032258064516129,
+          0.008064516129032258,
+          0.008064516129032258,
+          0.012096774193548387,
+          0.012096774193548387,
+          0.036290322580645164,
+          0.036290322580645164,
+          0.08064516129032258,
+          0.08064516129032258,
+          0.10080645161290322,
+          0.10080645161290322,
+          0.11290322580645161,
+          0.11290322580645161,
+          0.12096774193548387,
+          0.12096774193548387,
+          0.125,
+          0.125,
+          0.12903225806451613,
+          0.12903225806451613,
+          0.13306451612903225,
+          0.13306451612903225,
+          0.14516129032258066,
+          0.14516129032258066,
+          0.18548387096774194,
+          0.18548387096774194,
+          0.18951612903225806,
+          0.18951612903225806,
+          0.1935483870967742,
+          0.1935483870967742,
+          0.2056451612903226,
+          0.2056451612903226,
+          0.20967741935483872,
+          0.20967741935483872,
+          0.21370967741935484,
+          0.21370967741935484,
+          0.3064516129032258,
+          0.3064516129032258,
+          0.5403225806451613,
+          0.5403225806451613,
+          0.5443548387096774,
+          0.5443548387096774,
+          0.6532258064516129,
+          0.6532258064516129,
+          0.6814516129032258,
+          0.6814516129032258,
+          0.7137096774193549,
+          0.7137096774193549,
+          1.0
+        ],
+        "tpr": [
+          0.0,
+          0.18181818181818182,
+          0.18181818181818182,
+          0.19696969696969696,
+          0.19696969696969696,
+          0.22727272727272727,
+          0.22727272727272727,
+          0.45454545454545453,
+          0.45454545454545453,
+          0.4696969696969697,
+          0.4696969696969697,
+          0.5,
+          0.5,
+          0.5151515151515151,
+          0.5151515151515151,
+          0.5303030303030303,
+          0.5303030303030303,
+          0.5454545454545454,
+          0.5454545454545454,
+          0.5606060606060606,
+          0.5606060606060606,
+          0.5909090909090909,
+          0.5909090909090909,
+          0.6060606060606061,
+          0.6060606060606061,
+          0.6212121212121212,
+          0.6212121212121212,
+          0.6515151515151515,
+          0.6515151515151515,
+          0.7121212121212122,
+          0.7121212121212122,
+          0.7424242424242424,
+          0.7424242424242424,
+          0.7727272727272727,
+          0.7727272727272727,
+          0.8333333333333334,
+          0.8333333333333334,
+          0.8484848484848485,
+          0.8484848484848485,
+          0.8636363636363636,
+          0.8636363636363636,
+          0.8939393939393939,
+          0.8939393939393939,
+          0.9242424242424242,
+          0.9242424242424242,
+          0.9696969696969697,
+          0.9696969696969697,
+          0.9848484848484849,
+          0.9848484848484849,
+          1.0,
+          1.0
+        ],
+        "auc": 0.8454
+      },
+      "KNN (k=7 Vecinos)": {
+        "fpr": [
+          0.0,
+          0.004032258064516129,
+          0.008064516129032258,
+          0.008064516129032258,
+          0.012096774193548387,
+          0.012096774193548387,
+          0.020161290322580645,
+          0.020161290322580645,
+          0.028225806451612902,
+          0.028225806451612902,
+          0.03225806451612903,
+          0.03225806451612903,
+          0.04032258064516129,
+          0.04032258064516129,
+          0.04435483870967742,
+          0.04435483870967742,
+          0.05241935483870968,
+          0.05241935483870968,
+          0.06048387096774194,
+          0.06048387096774194,
+          0.06451612903225806,
+          0.06451612903225806,
+          0.08870967741935484,
+          0.08870967741935484,
+          0.12903225806451613,
+          0.12903225806451613,
+          0.13709677419354838,
+          0.13709677419354838,
+          0.15725806451612903,
+          0.15725806451612903,
+          0.1814516129032258,
+          0.1814516129032258,
+          0.21774193548387097,
+          0.21774193548387097,
+          0.22983870967741934,
+          0.22983870967741934,
+          0.23387096774193547,
+          0.23387096774193547,
+          0.3024193548387097,
+          0.3024193548387097,
+          0.3064516129032258,
+          0.3064516129032258,
+          0.3387096774193548,
+          0.3387096774193548,
+          0.38306451612903225,
+          0.38306451612903225,
+          0.41935483870967744,
+          0.41935483870967744,
+          0.45161290322580644,
+          1.0
+        ],
+        "tpr": [
+          0.0,
+          0.15151515151515152,
+          0.15151515151515152,
+          0.18181818181818182,
+          0.18181818181818182,
+          0.48484848484848486,
+          0.48484848484848486,
+          0.5454545454545454,
+          0.5454545454545454,
+          0.5909090909090909,
+          0.5909090909090909,
+          0.6212121212121212,
+          0.6212121212121212,
+          0.6363636363636364,
+          0.6363636363636364,
+          0.6666666666666666,
+          0.6666666666666666,
+          0.696969696969697,
+          0.696969696969697,
+          0.7272727272727273,
+          0.7272727272727273,
+          0.7424242424242424,
+          0.7424242424242424,
+          0.7575757575757576,
+          0.7575757575757576,
+          0.7727272727272727,
+          0.7727272727272727,
+          0.7878787878787878,
+          0.7878787878787878,
+          0.803030303030303,
+          0.803030303030303,
+          0.8181818181818182,
+          0.8181818181818182,
+          0.8333333333333334,
+          0.8333333333333334,
+          0.8484848484848485,
+          0.8484848484848485,
+          0.8636363636363636,
+          0.8636363636363636,
+          0.8939393939393939,
+          0.8939393939393939,
+          0.9090909090909091,
+          0.9090909090909091,
+          0.9242424242424242,
+          0.9242424242424242,
+          0.9393939393939394,
+          0.9393939393939394,
+          0.9545454545454546,
+          0.9545454545454546,
+          1.0
+        ],
+        "auc": 0.901
+      },
+      "SVM (Kernel RBF, C=2.0)": {
+        "fpr": [
+          0.0,
+          0.0,
+          0.0,
+          0.004032258064516129,
+          0.004032258064516129,
+          0.008064516129032258,
+          0.008064516129032258,
+          0.012096774193548387,
+          0.012096774193548387,
+          0.016129032258064516,
+          0.016129032258064516,
+          0.020161290322580645,
+          0.020161290322580645,
+          0.024193548387096774,
+          0.024193548387096774,
+          0.028225806451612902,
+          0.028225806451612902,
+          0.03225806451612903,
+          0.03225806451612903,
+          0.036290322580645164,
+          0.036290322580645164,
+          0.04032258064516129,
+          0.04032258064516129,
+          0.04435483870967742,
+          0.04435483870967742,
+          0.04838709677419355,
+          0.04838709677419355,
+          0.06048387096774194,
+          0.06048387096774194,
+          0.09274193548387097,
+          0.09274193548387097,
+          1.0
+        ],
+        "tpr": [
+          0.0,
+          0.015151515151515152,
+          0.3181818181818182,
+          0.3181818181818182,
+          0.4393939393939394,
+          0.4393939393939394,
+          0.6666666666666666,
+          0.6666666666666666,
+          0.6818181818181818,
+          0.6818181818181818,
+          0.7575757575757576,
+          0.7575757575757576,
+          0.7878787878787878,
+          0.7878787878787878,
+          0.8181818181818182,
+          0.8181818181818182,
+          0.8333333333333334,
+          0.8333333333333334,
+          0.8484848484848485,
+          0.8484848484848485,
+          0.8939393939393939,
+          0.8939393939393939,
+          0.9090909090909091,
+          0.9090909090909091,
+          0.9242424242424242,
+          0.9242424242424242,
+          0.9393939393939394,
+          0.9393939393939394,
+          0.9848484848484849,
+          0.9848484848484849,
+          1.0,
+          1.0
+        ],
+        "auc": 0.9862
+      },
+      "Árbol de Decisión (CART, depth=4)": {
+        "fpr": [
+          0.0,
+          0.0,
+          0.012096774193548387,
+          0.024193548387096774,
+          0.06451612903225806,
+          1.0
+        ],
+        "tpr": [
+          0.0,
+          0.7424242424242424,
+          0.9545454545454546,
+          0.9848484848484849,
+          0.9848484848484849,
+          1.0
+        ],
+        "auc": 0.9901
+      }
+    }
+  },
+  "backtesting_y_gru_e4": {
+    "serie_evaluada": "Ventas Diarias del Punto de Venta (MXN)",
+    "n_dias_totales": 141,
+    "ventana_backtesting_dias": 30,
+    "modelo_ganador": "Regresor Lineal Múltiple (OLS)",
+    "mejora_rmse_vs_ingenuo_pct": 42.06,
+    "supera_modelo_ingenuo": true,
+    "tabla_backtesting": [
+      {
+        "modelo": "Ingenuo Estacional (Naive s=7)",
+        "MAE": 392.47,
+        "RMSE": 483.67,
+        "MAPE_pct": 6.61,
+        "R2": -0.1194
+      },
+      {
+        "modelo": "Regresor Lineal Múltiple (OLS)",
+        "MAE": 240.41,
+        "RMSE": 280.24,
+        "MAPE_pct": 3.96,
+        "R2": 0.6242
+      },
+      {
+        "modelo": "Red Recurrente GRU (BPTT)",
+        "MAE": 340.73,
+        "RMSE": 422.06,
+        "MAPE_pct": 5.5,
+        "R2": 0.1476
+      },
+      {
+        "modelo": "SARIMA(1,0,1)(1,0,0)[7] + Exógenas",
+        "MAE": 246.0,
+        "RMSE": 288.74,
+        "MAPE_pct": 4.06,
+        "R2": 0.6011
+      }
+    ],
+    "detalle_diario_30d": [
+      {
+        "fecha": "2026-09-24",
+        "real": 5495.0,
+        "naive_s7": 5719.0,
+        "regresor_lineal": 5659.21,
+        "gru_recurrente": 5381.73,
+        "sarima": 5563.31
+      },
+      {
+        "fecha": "2026-09-25",
+        "real": 6289.0,
+        "naive_s7": 5696.0,
+        "regresor_lineal": 5950.27,
+        "gru_recurrente": 5629.47,
+        "sarima": 6051.53
+      },
+      {
+        "fecha": "2026-09-26",
+        "real": 6779.0,
+        "naive_s7": 6580.0,
+        "regresor_lineal": 6606.01,
+        "gru_recurrente": 6764.5,
+        "sarima": 6716.9
+      },
+      {
+        "fecha": "2026-09-27",
+        "real": 6389.0,
+        "naive_s7": 6153.0,
+        "regresor_lineal": 6552.63,
+        "gru_recurrente": 6351.23,
+        "sarima": 6576.07
+      },
+      {
+        "fecha": "2026-09-28",
+        "real": 5999.0,
+        "naive_s7": 5726.0,
+        "regresor_lineal": 6157.09,
+        "gru_recurrente": 5854.77,
+        "sarima": 6209.6
+      },
+      {
+        "fecha": "2026-09-29",
+        "real": 6491.0,
+        "naive_s7": 5797.0,
+        "regresor_lineal": 5885.57,
+        "gru_recurrente": 5994.29,
+        "sarima": 5913.0
+      },
+      {
+        "fecha": "2026-09-30",
+        "real": 5969.0,
+        "naive_s7": 5123.0,
+        "regresor_lineal": 5853.15,
+        "gru_recurrente": 6288.26,
+        "sarima": 6022.64
+      },
+      {
+        "fecha": "2026-10-01",
+        "real": 6217.0,
+        "naive_s7": 5495.0,
+        "regresor_lineal": 6048.41,
+        "gru_recurrente": 6065.52,
+        "sarima": 5971.27
+      },
+      {
+        "fecha": "2026-10-02",
+        "real": 6281.0,
+        "naive_s7": 6289.0,
+        "regresor_lineal": 6379.84,
+        "gru_recurrente": 6835.35,
+        "sarima": 6371.71
+      },
+      {
+        "fecha": "2026-10-03",
+        "real": 6964.0,
+        "naive_s7": 6779.0,
+        "regresor_lineal": 6618.75,
+        "gru_recurrente": 6127.2,
+        "sarima": 6448.04
+      },
+      {
+        "fecha": "2026-10-04",
+        "real": 6331.0,
+        "naive_s7": 6389.0,
+        "regresor_lineal": 6580.73,
+        "gru_recurrente": 6593.77,
+        "sarima": 6621.44
+      },
+      {
+        "fecha": "2026-10-05",
+        "real": 5698.0,
+        "naive_s7": 5999.0,
+        "regresor_lineal": 6164.38,
+        "gru_recurrente": 5737.71,
+        "sarima": 6159.55
+      },
+      {
+        "fecha": "2026-10-06",
+        "real": 5712.0,
+        "naive_s7": 6491.0,
+        "regresor_lineal": 5565.52,
+        "gru_recurrente": 5587.13,
+        "sarima": 5413.31
+      },
+      {
+        "fecha": "2026-10-07",
+        "real": 5361.0,
+        "naive_s7": 5969.0,
+        "regresor_lineal": 5501.14,
+        "gru_recurrente": 5518.65,
+        "sarima": 5552.07
+      },
+      {
+        "fecha": "2026-10-08",
+        "real": 5776.0,
+        "naive_s7": 6217.0,
+        "regresor_lineal": 5680.68,
+        "gru_recurrente": 5480.4,
+        "sarima": 5621.24
+      },
+      {
+        "fecha": "2026-10-09",
+        "real": 6447.0,
+        "naive_s7": 6281.0,
+        "regresor_lineal": 5998.06,
+        "gru_recurrente": 5809.64,
+        "sarima": 6065.2
+      },
+      {
+        "fecha": "2026-10-10",
+        "real": 6923.0,
+        "naive_s7": 6964.0,
+        "regresor_lineal": 6634.33,
+        "gru_recurrente": 6804.3,
+        "sarima": 6723.88
+      },
+      {
+        "fecha": "2026-10-11",
+        "real": 6577.0,
+        "naive_s7": 6331.0,
+        "regresor_lineal": 6586.22,
+        "gru_recurrente": 6389.59,
+        "sarima": 6592.65
+      },
+      {
+        "fecha": "2026-10-12",
+        "real": 6231.0,
+        "naive_s7": 5698.0,
+        "regresor_lineal": 6151.06,
+        "gru_recurrente": 6115.82,
+        "sarima": 6203.97
+      },
+      {
+        "fecha": "2026-10-13",
+        "real": 5787.0,
+        "naive_s7": 5712.0,
+        "regresor_lineal": 5597.99,
+        "gru_recurrente": 5670.77,
+        "sarima": 5616.01
+      },
+      {
+        "fecha": "2026-10-14",
+        "real": 5800.0,
+        "naive_s7": 5361.0,
+        "regresor_lineal": 5894.73,
+        "gru_recurrente": 6233.78,
+        "sarima": 6025.82
+      },
+      {
+        "fecha": "2026-10-15",
+        "real": 6443.0,
+        "naive_s7": 5776.0,
+        "regresor_lineal": 6085.01,
+        "gru_recurrente": 5962.3,
+        "sarima": 6016.12
+      },
+      {
+        "fecha": "2026-10-16",
+        "real": 6021.0,
+        "naive_s7": 6447.0,
+        "regresor_lineal": 6439.52,
+        "gru_recurrente": 6882.67,
+        "sarima": 6500.1
+      },
+      {
+        "fecha": "2026-10-17",
+        "real": 6558.0,
+        "naive_s7": 6923.0,
+        "regresor_lineal": 6661.96,
+        "gru_recurrente": 5754.36,
+        "sarima": 6464.26
+      },
+      {
+        "fecha": "2026-10-18",
+        "real": 6297.0,
+        "naive_s7": 6577.0,
+        "regresor_lineal": 6591.8,
+        "gru_recurrente": 6887.04,
+        "sarima": 6541.23
+      },
+      {
+        "fecha": "2026-10-19",
+        "real": 6036.0,
+        "naive_s7": 6231.0,
+        "regresor_lineal": 6156.32,
+        "gru_recurrente": 5666.42,
+        "sarima": 6145.15
+      },
+      {
+        "fecha": "2026-10-20",
+        "real": 5826.0,
+        "naive_s7": 5787.0,
+        "regresor_lineal": 5595.18,
+        "gru_recurrente": 5666.54,
+        "sarima": 5583.94
+      },
+      {
+        "fecha": "2026-10-21",
+        "real": 5200.0,
+        "naive_s7": 5800.0,
+        "regresor_lineal": 5536.65,
+        "gru_recurrente": 5445.18,
+        "sarima": 5590.86
+      },
+      {
+        "fecha": "2026-10-22",
+        "real": 5206.0,
+        "naive_s7": 6443.0,
+        "regresor_lineal": 5710.09,
+        "gru_recurrente": 5519.21,
+        "sarima": 5610.32
+      },
+      {
+        "fecha": "2026-10-23",
+        "real": 6319.0,
+        "naive_s7": 6021.0,
+        "regresor_lineal": 6014.0,
+        "gru_recurrente": 5737.63,
+        "sarima": 5995.97
+      }
+    ],
+    "proyeccion_ventas_14d": [
+      {
+        "paso": 1,
+        "fecha": "2026-10-24",
+        "dia_semana": "Sábado",
+        "venta_esperada_mxn": 6645.96,
+        "ic95_inf_mxn": 6068.42,
+        "ic95_sup_mxn": 7223.5
+      },
+      {
+        "paso": 2,
+        "fecha": "2026-10-25",
+        "dia_semana": "Domingo",
+        "venta_esperada_mxn": 6594.2,
+        "ic95_inf_mxn": 6016.66,
+        "ic95_sup_mxn": 7171.74
+      },
+      {
+        "paso": 3,
+        "fecha": "2026-10-26",
+        "dia_semana": "Lunes",
+        "venta_esperada_mxn": 6164.46,
+        "ic95_inf_mxn": 5586.92,
+        "ic95_sup_mxn": 6742.01
+      },
+      {
+        "paso": 4,
+        "fecha": "2026-10-27",
+        "dia_semana": "Martes",
+        "venta_esperada_mxn": 5596.73,
+        "ic95_inf_mxn": 5019.19,
+        "ic95_sup_mxn": 6174.27
+      },
+      {
+        "paso": 5,
+        "fecha": "2026-10-28",
+        "dia_semana": "Miércoles",
+        "venta_esperada_mxn": 5512.48,
+        "ic95_inf_mxn": 4934.94,
+        "ic95_sup_mxn": 6090.02
+      },
+      {
+        "paso": 6,
+        "fecha": "2026-10-29",
+        "dia_semana": "Jueves",
+        "venta_esperada_mxn": 6069.88,
+        "ic95_inf_mxn": 5492.34,
+        "ic95_sup_mxn": 6647.42
+      },
+      {
+        "paso": 7,
+        "fecha": "2026-10-30",
+        "dia_semana": "Viernes",
+        "venta_esperada_mxn": 6411.48,
+        "ic95_inf_mxn": 5833.94,
+        "ic95_sup_mxn": 6989.02
+      },
+      {
+        "paso": 8,
+        "fecha": "2026-10-31",
+        "dia_semana": "Sábado",
+        "venta_esperada_mxn": 6999.21,
+        "ic95_inf_mxn": 6421.67,
+        "ic95_sup_mxn": 7576.75
+      },
+      {
+        "paso": 9,
+        "fecha": "2026-11-01",
+        "dia_semana": "Domingo",
+        "venta_esperada_mxn": 6962.1,
+        "ic95_inf_mxn": 6384.56,
+        "ic95_sup_mxn": 7539.64
+      },
+      {
+        "paso": 10,
+        "fecha": "2026-11-02",
+        "dia_semana": "Lunes",
+        "venta_esperada_mxn": 6539.59,
+        "ic95_inf_mxn": 5962.05,
+        "ic95_sup_mxn": 7117.13
+      },
+      {
+        "paso": 11,
+        "fecha": "2026-11-03",
+        "dia_semana": "Martes",
+        "venta_esperada_mxn": 5640.94,
+        "ic95_inf_mxn": 5063.4,
+        "ic95_sup_mxn": 6218.48
+      },
+      {
+        "paso": 12,
+        "fecha": "2026-11-04",
+        "dia_semana": "Miércoles",
+        "venta_esperada_mxn": 5509.49,
+        "ic95_inf_mxn": 4931.95,
+        "ic95_sup_mxn": 6087.03
+      },
+      {
+        "paso": 13,
+        "fecha": "2026-11-05",
+        "dia_semana": "Jueves",
+        "venta_esperada_mxn": 5699.16,
+        "ic95_inf_mxn": 5121.62,
+        "ic95_sup_mxn": 6276.7
+      },
+      {
+        "paso": 14,
+        "fecha": "2026-11-06",
+        "dia_semana": "Viernes",
+        "venta_esperada_mxn": 6036.98,
+        "ic95_inf_mxn": 5459.44,
+        "ic95_sup_mxn": 6614.52
+      }
+    ]
+  },
+  "cadena_markov_e4": {
+    "estados": [
+      "S0: Caja Holgada (<40%)",
+      "S1: Presión Moderada (40%-50%)",
+      "S2: Alerta de Liquidez (>50%)"
+    ],
+    "conteos_transiciones_reales": [
+      [
+        17,
+        13,
+        11
+      ],
+      [
+        19,
+        17,
+        10
+      ],
+      [
+        6,
+        16,
+        12
+      ]
+    ],
+    "total_transiciones_observadas": 121,
+    "matriz_transicion_P": [
+      [
+        0.4146,
+        0.3171,
+        0.2683
+      ],
+      [
+        0.413,
+        0.3696,
+        0.2174
+      ],
+      [
+        0.1765,
+        0.4706,
+        0.3529
+      ]
+    ],
+    "estado_ultimo_dia": "S0: Caja Holgada (<40%)",
+    "prediccion_n_pasos": [
+      {
+        "pasos_dias": 1,
+        "prob_holgada_pct": 41.46,
+        "prob_moderada_pct": 31.71,
+        "prob_alerta_pct": 26.83
+      },
+      {
+        "pasos_dias": 2,
+        "prob_holgada_pct": 35.02,
+        "prob_moderada_pct": 37.49,
+        "prob_alerta_pct": 27.49
+      },
+      {
+        "pasos_dias": 3,
+        "prob_holgada_pct": 34.86,
+        "prob_moderada_pct": 37.89,
+        "prob_alerta_pct": 27.25
+      },
+      {
+        "pasos_dias": 7,
+        "prob_holgada_pct": 34.92,
+        "prob_moderada_pct": 37.87,
+        "prob_alerta_pct": 27.2
+      },
+      {
+        "pasos_dias": 14,
+        "prob_holgada_pct": 34.92,
+        "prob_moderada_pct": 37.87,
+        "prob_alerta_pct": 27.2
+      },
+      {
+        "pasos_dias": 30,
+        "prob_holgada_pct": 34.92,
+        "prob_moderada_pct": 37.87,
+        "prob_alerta_pct": 27.2
+      }
+    ],
+    "distribucion_estacionaria_pct": {
+      "S0: Caja Holgada (<40%)": 34.92,
+      "S1: Presión Moderada (40%-50%)": 37.87,
+      "S2: Alerta de Liquidez (>50%)": 27.2
+    }
+  },
+  "graficas_generadas": [
+    "C:\\Users\\angel\\TecNM\\Computo en la Nube\\pointsale\\docs\\img\\u3_fig1_eda_distribucion.png",
+    "C:\\Users\\angel\\TecNM\\Computo en la Nube\\pointsale\\docs\\img\\u3_fig2_matrices_confusion.png",
+    "C:\\Users\\angel\\TecNM\\Computo en la Nube\\pointsale\\docs\\img\\u3_fig3_comparativa_metricas.png",
+    "C:\\Users\\angel\\TecNM\\Computo en la Nube\\pointsale\\docs\\img\\u3_fig4_importancia_arbol.png",
+    "C:\\Users\\angel\\TecNM\\Computo en la Nube\\pointsale\\docs\\img\\e4_fig5_backtesting_walkforward.png",
+    "C:\\Users\\angel\\TecNM\\Computo en la Nube\\pointsale\\docs\\img\\e4_fig6_cadena_markov.png"
+  ]
+}

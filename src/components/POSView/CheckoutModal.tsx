@@ -21,7 +21,7 @@ interface CheckoutModalProps {
 }
 
 export const CheckoutModal: React.FC<CheckoutModalProps> = ({ onClose, onSuccess }) => {
-  const { cartSubtotal, completeSale, customers, addCustomer, settings, cart } = usePOS();
+  const { cartSubtotal, completeSale, customers, addCustomer, settings, cart, cashShift, sales } = usePOS();
 
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('efectivo');
   const [amountPaidInput, setAmountPaidInput] = useState<string>('');
@@ -34,10 +34,27 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({ onClose, onSuccess
   // High sale confirmation layer to prevent capture mistakes
   const [showHighSaleConfirmModal, setShowHighSaleConfirmModal] = useState<boolean>(false);
 
+  const shiftCashSales = sales
+    .filter((s) => s.date >= cashShift.openedAt && s.paymentMethod === 'efectivo')
+    .reduce((sum, s) => sum + s.total, 0);
+  const totalEntradas = cashShift.movements
+    .filter((m) => m.type === 'entrada')
+    .reduce((sum, m) => sum + m.amount, 0);
+  const totalSalidas = cashShift.movements
+    .filter((m) => m.type === 'salida')
+    .reduce((sum, m) => sum + m.amount, 0);
+  const availableCashInDrawer = Number(
+    Math.max(0, cashShift.initialCash + shiftCashSales + totalEntradas - totalSalidas).toFixed(2)
+  );
+
   const totalToPay = Math.max(0, cartSubtotal - discount);
   const amountPaidNum = parseFloat(amountPaidInput) || 0;
-  const change = paymentMethod === 'efectivo' ? Math.max(0, amountPaidNum - totalToPay) : 0;
+  const change = paymentMethod === 'efectivo' ? Number(Math.max(0, amountPaidNum - totalToPay).toFixed(2)) : 0;
   const isInsufficientCash = paymentMethod === 'efectivo' && amountPaidNum < totalToPay;
+  const isExceedingDrawerChange =
+    paymentMethod === 'efectivo' && !isInsufficientCash && change > availableCashInDrawer;
+  const maxAllowedCashReceived = Number((totalToPay + availableCashInDrawer).toFixed(2));
+  const isCashBlocked = isInsufficientCash || isExceedingDrawerChange;
 
   const isHighSale =
     (settings.requireHighSaleConfirmation ?? true) &&
@@ -56,8 +73,18 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({ onClose, onSuccess
     }
   }, [paymentMethod, totalToPay, settings.kioskMode]);
 
-  // Selected customer info
+  // Selected customer info & credit limit ($5,000 max per customer)
   const selectedCustomer = customers.find((c) => c.id === selectedCustomerId);
+  const effectiveCustomerLimit = selectedCustomer
+    ? Math.min(5000, selectedCustomer.creditLimit > 0 ? selectedCustomer.creditLimit : 5000)
+    : 5000;
+  const projectedCustomerBalance = selectedCustomer
+    ? Number((selectedCustomer.balance + totalToPay).toFixed(2))
+    : 0;
+  const isFiadoLimitExceeded =
+    paymentMethod === 'fiado' &&
+    Boolean(selectedCustomer) &&
+    projectedCustomerBalance > effectiveCustomerLimit;
 
   const executeSale = () => {
     const completed = completeSale({
@@ -73,10 +100,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({ onClose, onSuccess
   };
 
   const handleConfirm = () => {
-    if (paymentMethod === 'efectivo' && isInsufficientCash) {
+    if (paymentMethod === 'efectivo' && isCashBlocked) {
       return;
     }
-    if (paymentMethod === 'fiado' && !selectedCustomerId) {
+    if (paymentMethod === 'fiado' && (!selectedCustomerId || isFiadoLimitExceeded)) {
       return;
     }
 
@@ -97,8 +124,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({ onClose, onSuccess
         if (showHighSaleConfirmModal) {
           e.preventDefault();
           executeSale();
-        } else if (!isInsufficientCash) {
-          if (paymentMethod === 'fiado' && !selectedCustomerId) return;
+        } else if (!isCashBlocked) {
+          if (paymentMethod === 'fiado' && (!selectedCustomerId || isFiadoLimitExceeded)) return;
           e.preventDefault();
           handleConfirm();
         }
@@ -118,7 +145,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({ onClose, onSuccess
     totalToPay,
     paymentMethod,
     selectedCustomerId,
-    isInsufficientCash,
+    isCashBlocked,
+    isFiadoLimitExceeded,
     showHighSaleConfirmModal,
     isHighSale
   ]);
@@ -251,9 +279,18 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({ onClose, onSuccess
                     type="number"
                     step="1"
                     min="0"
+                    max="100000"
                     autoFocus
                     value={amountPaidInput}
-                    onChange={(e) => setAmountPaidInput(e.target.value)}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      if (raw === '') {
+                        setAmountPaidInput('');
+                        return;
+                      }
+                      const num = parseFloat(raw);
+                      setAmountPaidInput(isNaN(num) ? '' : String(Math.min(100000, Math.max(0, num))));
+                    }}
                     className="w-full text-2xl sm:text-3xl font-black font-mono py-2.5 pl-10 pr-4 bg-slate-50 border-2 border-slate-300 rounded-xl focus:border-emerald-500 focus:bg-white focus:outline-hidden text-slate-900"
                     placeholder="0.00"
                   />
@@ -289,25 +326,46 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({ onClose, onSuccess
               {/* Change Box */}
               <div
                 className={`p-3.5 rounded-xl border flex items-center justify-between transition-colors ${
-                  isInsufficientCash
+                  isCashBlocked
                     ? 'bg-rose-50 border-rose-200 text-rose-800'
                     : 'bg-emerald-50 border-emerald-300 text-emerald-900'
                 }`}
               >
                 <div className="flex items-center gap-2">
-                  {isInsufficientCash ? (
-                    <AlertCircle className="w-5 h-5 text-rose-600" />
+                  {isCashBlocked ? (
+                    <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />
                   ) : (
-                    <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+                    <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
                   )}
                   <span className="font-bold text-sm">
-                    {isInsufficientCash ? 'Faltan:' : 'Cambio a devolver:'}
+                    {isInsufficientCash
+                      ? 'Faltan:'
+                      : isExceedingDrawerChange
+                      ? 'Cambio excede caja:'
+                      : 'Cambio a devolver:'}
                   </span>
                 </div>
                 <span className="text-2xl font-black font-mono">
                   ${isInsufficientCash ? (totalToPay - amountPaidNum).toFixed(2) : change.toFixed(2)}
                 </span>
               </div>
+
+              {isExceedingDrawerChange && (
+                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <span>
+                    En caja solo hay{' '}
+                    <strong className="font-mono">
+                      ${availableCashInDrawer.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </strong>{' '}
+                    para dar cambio. Máximo permitido a recibir:{' '}
+                    <strong className="font-mono">
+                      ${maxAllowedCashReceived.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </strong>
+                    .
+                  </span>
+                </div>
+              )}
             </div>
           )}
 
@@ -316,7 +374,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({ onClose, onSuccess
             <div className="space-y-3 pt-1">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-bold text-slate-700">
-                  Seleccionar Cliente de la Libreta:
+                  Seleccionar Cliente:
                 </label>
                 <button
                   type="button"
@@ -374,21 +432,36 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({ onClose, onSuccess
               )}
 
               {selectedCustomer && (
-                <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs space-y-1 text-amber-900">
+                <div
+                  className={`border rounded-xl p-3 text-xs space-y-1 ${
+                    isFiadoLimitExceeded
+                      ? 'bg-rose-50 border-rose-300 text-rose-900'
+                      : 'bg-amber-50 border-amber-200 text-amber-900'
+                  }`}
+                >
                   <div className="flex justify-between font-medium">
-                    <span>Deuda anterior:</span>
+                    <span>Deuda anterior (Límite: ${effectiveCustomerLimit.toFixed(0)}):</span>
                     <span className="font-mono font-bold">${selectedCustomer.balance.toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between font-medium">
                     <span>Monto de esta compra:</span>
                     <span className="font-mono font-bold text-rose-600">+${totalToPay.toFixed(2)}</span>
                   </div>
-                  <div className="border-t border-amber-200 pt-1 flex justify-between font-bold text-sm">
+                  <div className="border-t border-amber-200/80 pt-1 flex justify-between font-bold text-sm">
                     <span>Nuevo saldo pendiente:</span>
                     <span className="font-mono text-rose-700">
-                      ${(selectedCustomer.balance + totalToPay).toFixed(2)}
+                      ${projectedCustomerBalance.toFixed(2)}
                     </span>
                   </div>
+                  {isFiadoLimitExceeded && (
+                    <div className="pt-1.5 text-[11px] font-bold text-rose-700 flex items-start gap-1.5">
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                      <span>
+                        Supera el límite máximo de fiado permitido ($
+                        {effectiveCustomerLimit.toLocaleString('es-MX', { minimumFractionDigits: 2 })}, tope $5,000.00 por cliente).
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -426,10 +499,14 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({ onClose, onSuccess
             <button
               type="button"
               id="btn-checkout-confirm-pay"
-              disabled={isInsufficientCash || (paymentMethod === 'fiado' && !selectedCustomerId)}
+              disabled={
+                isCashBlocked ||
+                (paymentMethod === 'fiado' && (!selectedCustomerId || isFiadoLimitExceeded))
+              }
               onClick={handleConfirm}
               className={`w-full py-3.5 px-4 rounded-xl font-black text-base transition-all flex items-center justify-center gap-2 shadow-lg cursor-pointer ${
-                isInsufficientCash || (paymentMethod === 'fiado' && !selectedCustomerId)
+                isCashBlocked ||
+                (paymentMethod === 'fiado' && (!selectedCustomerId || isFiadoLimitExceeded))
                   ? 'bg-slate-300 text-slate-500 cursor-not-allowed shadow-none'
                   : isHighSale
                   ? 'bg-amber-600 hover:bg-amber-700 text-white shadow-amber-900/30'
